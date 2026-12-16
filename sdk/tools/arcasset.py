@@ -12,6 +12,10 @@ assets.json is a list; each entry has a "type" and a "name" (the C identifier):
         a sheet of frames (left to right, then down) -> const ArcSprite hero.
         Pixels with alpha < 128 become transparent (index "transparent", default 0).
         A colour that is not in the palette is a warning and goes to the nearest one.
+  {"type": "image", "name": "portrait", "file": "pilot.png", "size": [44, 46],
+   "mono_size": [28, 28], "fit": "contain"}
+        compile both Color and Mono sprites into an arc::ui::Image at display sizes.
+        See sdk/docs/en/game-ui.md for the palette and Mono override options.
   {"type": "tilemap", "name": "level1", "tiles": "tiles_sprite_name", "file": "level1.csv"}
         CSV of tile numbers (-1 = empty) -> const ArcTilemap level1
   {"type": "font", "name": "big", "file": "big.txt" | "big.bdf"}     -> const ArcFont big
@@ -53,37 +57,76 @@ def die(msg):
 
 
 # ---------------------------------------------------------------- PNG reader
-def read_png(path):
+def read_png(path, *, max_pixels=None):
     """Returns (w, h, rows of (r, g, b, a)). 8-bit and paletted (1/2/4/8-bit) PNGs."""
-    b = open(path, "rb").read()
+    with open(path,"rb") as png:
+        b = png.read() if max_pixels is None else png.read(8*1024*1024+1)
+    if max_pixels is not None and len(b) > 8*1024*1024:
+        die(f"{path}: image PNG exceeds 8 MiB")
     if b[:8] != b"\x89PNG\r\n\x1a\n":
         die(f"{path}: not a PNG")
-    i, idat, plte, trns = 8, b"", None, None
+    i, idat, plte, trns = 8, bytearray(), None, None
+    w=h=0
+    ended=False
     while i < len(b):
+        if i+12 > len(b):
+            die(f"{path}: truncated PNG chunk")
         n, = struct.unpack(">I", b[i:i + 4])
+        if i+12+n > len(b):
+            die(f"{path}: truncated PNG chunk")
+        if i==8 and b[i+4:i+8]!=b"IHDR":
+            die(f"{path}: PNG must start with IHDR")
         t, d = b[i + 4:i + 8], b[i + 8:i + 8 + n]
+        if max_pixels is not None and zlib.crc32(t+d) != int.from_bytes(b[i+8+n:i+12+n],"big"):
+            die(f"{path}: invalid PNG chunk checksum")
         if t == b"IHDR":
-            w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", d)
+            if n!=13 or i!=8:
+                die(f"{path}: invalid PNG header")
+            w, h, depth, ctype, compression, filter_method, interlace = struct.unpack(">IIBBBBB", d)
+            if not w or not h or compression or filter_method or (max_pixels is not None and w*h>max_pixels):
+                die(f"{path}: invalid or oversized PNG")
         elif t == b"PLTE":
             plte = [tuple(d[j:j + 3]) for j in range(0, len(d), 3)]
         elif t == b"tRNS":
             trns = d
         elif t == b"IDAT":
-            idat += d
+            idat.extend(d)
+        elif t == b"IEND":
+            ended=True
+            break
         i += 12 + n
+    if not w or not h or not idat or not ended:
+        die(f"{path}: incomplete PNG")
     if interlace:
         die(f"{path}: interlaced PNGs are not supported (save without interlacing)")
-    chans = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    chans = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype)
+    if not chans or (ctype == 3 and (depth not in (1,2,4,8) or not plte)):
+        die(f"{path}: unsupported PNG color type or palette")
     if ctype != 3 and depth != 8:
         die(f"{path}: only 8-bit colour or paletted PNGs are supported")
     bpp_bits = chans * depth
     stride = (w * bpp_bits + 7) // 8
-    raw = zlib.decompress(idat)
+    unpack = zlib.decompressobj()
+    expected = (stride+1)*h
+    try:
+        raw = unpack.decompress(idat,expected+1)
+    except zlib.error:
+        die(f"{path}: invalid PNG compressed pixels")
+    if len(raw)!=expected or not unpack.eof or unpack.unused_data:
+        die(f"{path}: PNG raster size does not match its header")
+    if ctype in (0,2) and trns is not None:
+        if len(trns) != chans*2:
+            die(f"{path}: invalid PNG transparency key")
+        key=struct.unpack(">"+"H"*chans,trns)
+    else:
+        key=None
     step = max(1, bpp_bits // 8)
     prev = bytearray(stride)
     rows = []
     for y in range(h):
         f = raw[y * (stride + 1)]
+        if f > 4:
+            die(f"{path}: unknown PNG row filter")
         line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
         for x in range(stride):
             a = line[x - step] if x >= step else 0
@@ -105,17 +148,19 @@ def read_png(path):
             if ctype == 3:
                 bit = x * depth
                 idx = (line[bit // 8] >> (8 - depth - bit % 8)) & ((1 << depth) - 1)
+                if idx >= len(plte) or len(plte[idx])!=3:
+                    die(f"{path}: invalid PNG palette index")
                 r, g, bl = plte[idx]
                 al = trns[idx] if trns and idx < len(trns) else 255
                 px.append((r, g, bl, al))
             else:
                 v = line[x * chans:(x + 1) * chans]
                 if ctype == 0:
-                    px.append((v[0], v[0], v[0], 255))
+                    px.append((v[0],v[0],v[0],0 if tuple(v)==key else 255))
                 elif ctype == 4:
                     px.append((v[0], v[0], v[0], v[1]))
                 elif ctype == 2:
-                    px.append((v[0], v[1], v[2], 255))
+                    px.append((v[0],v[1],v[2],0 if tuple(v)==key else 255))
                 else:
                     px.append(tuple(v))
         rows.append(px)
@@ -359,25 +404,40 @@ def conv_strings(ctx, a):
     ctx.out.append(f"static const ArcStrings {n} = {{{len(ids)}, {n}_text}};")
 
 
+def conv_image(ctx, a):
+    from arcimage import convert
+    try:
+        convert(ctx,a,read_png)
+    except ValueError as e:
+        die(f"{a.get('name','image')}: {e}")
+
+
 CONVERTERS = {"palette": conv_palette, "sprite": conv_sprite, "tilemap": conv_tilemap, "font": conv_font,
-              "sample": conv_sample, "song": conv_song, "strings": conv_strings}
+              "sample": conv_sample, "song": conv_song, "strings": conv_strings, "image": conv_image}
 
 
 def build(game_dir, out_path):
     manifest = os.path.join(game_dir, "assets.json")
     ctx = Ctx(game_dir)
-    entries = json.load(open(manifest, encoding="utf-8"))
+    with open(manifest,encoding="utf-8") as source:
+        entries = json.load(source)
+    WARNINGS.clear()
     # palettes first: sprites are matched against them
     for a in sorted(entries, key=lambda e: e["type"] != "palette"):
         if a["type"] not in CONVERTERS:
             die(f"unknown asset type {a['type']!r}")
         ctx.out.append(f"\n// {a['type']} {a['name']}" + (f" <- {a['file']}" if "file" in a else ""))
         CONVERTERS[a["type"]](ctx, a)
+    headers = "#include <arclet/system_api.h>\n"
+    if any(a["type"] == "image" for a in entries):
+        headers += "#include <arclet/ui.h>\n"
     text = ("// Generated by sdk/tools/arcasset.py from assets.json. Do not edit.\n#pragma once\n"
-            "#include <arclet/system_api.h>\n" + "\n".join(ctx.out) + "\n")
+            + headers + "\n".join(ctx.out) + "\n")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    if not os.path.exists(out_path) or open(out_path, encoding="utf-8").read() != text:
-        open(out_path, "w", encoding="utf-8").write(text)
+    from pathlib import Path
+    target=Path(out_path)
+    if not target.exists() or target.read_text(encoding="utf-8") != text:
+        target.write_text(text,encoding="utf-8")
     print(f"arcasset: {out_path}: {len(entries)} assets, {len(WARNINGS)} warning(s)")
 
 

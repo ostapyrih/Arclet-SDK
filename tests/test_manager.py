@@ -19,7 +19,7 @@ class ManagerTest(unittest.TestCase):
         env = patch.dict(os.environ, ARCLET_HOME=str(self.root / "home"))
         env.start()
         self.addCleanup(env.stop)
-        self.pin = sdk.DEFAULT_VERSION
+        self.pin = json.loads((ROOT / "sdk.json").read_bytes())["version"]
         self.sdk = sdk.install(self.pin, source=ROOT)
 
     def test_install(self):
@@ -34,7 +34,7 @@ class ManagerTest(unittest.TestCase):
 
     def test_pin_and_template(self):
         path = self.root / "demo"
-        game = sdk.Project.create(path, 'A "quoted" game')
+        game = sdk.Project.create(path, 'A "quoted" game', pin=self.pin)
         self.assertEqual(game.sdk, self.sdk)
         self.assertEqual(sdk.metadata(path)["name"]["en"], 'A "quoted" game')
         for pin in ("../bad", "latest", "1.2.3", None):
@@ -46,7 +46,7 @@ class ManagerTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("ARCLET_TOOLCHAIN"), "requires Xtensa toolchain")
     def test_parallel_signed_builds(self):
-        game = sdk.Project.create(self.root / "demo")
+        game = sdk.Project.create(self.root / "demo", pin=self.pin)
         manifest = (game.path / "game.json").read_bytes()
         with ThreadPoolExecutor(max_workers=2) as pool:
             builds = [pool.submit(game.build, output=self.root / str(i)) for i in range(2)]
@@ -89,18 +89,20 @@ class ManagerTest(unittest.TestCase):
     def test_published_install(self):
         from io import BytesIO
         from arclet_sdk.release import export
-        zipfile, _, _ = export(ROOT, self.root / "release")
+        zipfile, receipt, payload = export(ROOT, self.root / "release")
+        catalog={self.pin:("1.2.3",receipt.read_text().split()[0],payload.read_text().strip())}
         with patch.dict(os.environ, ARCLET_HOME=str(self.root / "downloaded-sdk")), \
+                patch.dict(sdk.RELEASES,catalog), \
                 patch("urllib.request.urlopen") as get:
             get.return_value = BytesIO(zipfile.read_bytes())
             dest = sdk.install_published(self.pin)
             self.assertEqual(dest.name, self.pin)
-            self.assertTrue(get.call_args.args[0].endswith("/v0.1.1/arclet-sdk-0.1.0.zip"))
+            self.assertTrue(get.call_args.args[0].endswith(f"/v1.2.3/arclet-sdk-{self.pin}.zip"))
             self.assertEqual(dest, sdk.install_published(self.pin))
             get.assert_called_once()
         with patch("urllib.request.urlopen") as get:
             with self.assertRaisesRegex(ValueError, "release catalog"):
-                sdk.install_published("1.2.3")
+                sdk.install_published("9.9.9")
             get.assert_not_called()
 
     def test_published_install_rejects_corrupt_archive(self):
@@ -108,4 +110,12 @@ class ManagerTest(unittest.TestCase):
         with patch.dict(os.environ, ARCLET_HOME=str(self.root / "corrupted")), \
                 patch("urllib.request.urlopen", return_value=BytesIO(b"not SDK")):
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                sdk.install_published(self.pin)
+                sdk.install_published("0.1.0")
+
+
+    def test_public_baseline_is_unchanged(self):
+        self.assertEqual(sdk.DEFAULT_VERSION, "0.1.0")
+        self.assertEqual(sdk.RELEASES["0.1.0"], (
+            "0.1.1",
+            "2a36b2de56c4d5afdd4973f1810704afd3597f33889a7ef0422f9949851b9cbb",
+            "9fcb396712d2fba3f942d6a685675654f901d4920b0e219596070b2f0c5fcd28"))

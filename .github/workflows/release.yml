@@ -87,6 +87,8 @@ jobs:
           esac
           test "$(jq -r .release_version dist/release.json)" = "$VERSION"
           test "$(jq -r .source_commit dist/release.json)" = "$SOURCE_SHA"
+          jq -e '.compatibility.game_sdk_origin_tag != null' dist/release.json >/dev/null ||
+            { echo 'Register the exact SDK payload hashes before publishing'; exit 1; }
           (cd dist && sha256sum -c SHA256SUMS)
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release already exists. Never replacing assets.'

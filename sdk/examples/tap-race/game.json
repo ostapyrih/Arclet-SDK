@@ -1,5 +1,5 @@
 {
-  "sdk": "0.1.0",
+  "sdk": "0.1.1",
   "id": "tap-race", "name": {"en": "Tap Race", "uk": "Перегони"},
   "type": "native", "version": "0.2.0", "author": "Arclet", "license": "MIT",
   "display": ["color", "mono"],

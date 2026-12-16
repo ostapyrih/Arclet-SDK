@@ -1,0 +1,6 @@
+[
+  {"type":"palette","name":"courier_palette","file":"art/palette.png"},
+  {"type":"image","name":"pilot","file":"art/pilot.png","size":[44,46],"mono_file":"art/pilot-mono.png","mono_size":[29,28],"mono_colors":[0,7]},
+  {"type":"image","name":"station_strip","file":"art/station.png","size":[150,25],"fit":"cover","mono_size":[118,16],"mono_fit":"cover","mono_dither":true,"mono_threshold":150},
+  {"type":"image","name":"badge","file":"art/badge.png","size":[29,24],"mono_size":[17,16],"mono_colors":[0,7]}
+]
