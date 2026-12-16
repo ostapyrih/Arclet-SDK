@@ -213,6 +213,7 @@ def main():
                     server=bool(meta.get("server")))
         except ValueError as error:
             sys.exit(f"build_game: {error}")
+        incs.append("-DARCLET_TRACK_USAGE=1")
     assembly = None
     if flash:
         if kind != "native":

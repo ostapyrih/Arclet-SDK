@@ -21,6 +21,7 @@ protected:
   }
   bool begin(int action, const char *code, const SessionOptions &opt,
              const char *nick="", uint32_t cursor=0) {
+    ARCLET_MARK_USE(sessions);
     if (pending || !(sys().caps()->flags & ARC_CAP_SESSIONS)) return false;
     ArcSessionRequest r{};
     r.action=action; r.cursor=cursor; r.limit=opt.maxPlayers; r.mode=opt.mode;

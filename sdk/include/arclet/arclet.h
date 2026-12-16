@@ -18,23 +18,28 @@ extern const SystemApi *arc_sys;
 #ifdef __cplusplus
 }
 
+#include <arclet/detail/usage.h>
+
 namespace arc {
 inline const SystemApi &sys() { return *arc_sys; }
-inline int networkStatus() { return arc_network_status(arc_sys); }
+inline int networkStatus() { ARCLET_MARK_USE(networkStatus); return arc_network_status(arc_sys); }
 struct Achievement {
   const char *code, *title;
   uint32_t goal;
   int32_t progress(uint32_t value) const {
+    ARCLET_MARK_USE(achievement);
     if (!(sys().caps()->flags & ARC_CAP_ACHIEVEMENTS)) return -1;
     return sys().achievement(code, title, goal, value > goal ? goal : value);
   }
   int32_t unlock() const { return progress(goal); }
 };
 inline int32_t local(ArcLocal &info, int32_t op = ARC_LOCAL_POLL, uint32_t arg = 0) {
+  ARCLET_MARK_USE(local);
   if (!(sys().caps()->flags & ARC_CAP_LOCAL)) return -1;
   return sys().local(op, arg, &info);
 }
 inline int32_t match(ArcLocal &state, int32_t op = ARC_MATCH_POLL) {
+  ARCLET_MARK_USE(match);
   if (!(sys().caps()->flags & ARC_CAP_MATCH)) return -1;
   return sys().local(op, 0, &state);
 }
@@ -43,10 +48,22 @@ inline void frameRate(uint32_t fps) { arc_sys->set_frame_rate(fps); }
 inline uint32_t nextFrame() { return arc_sys->next_frame(); }
 inline bool running() { return !arc_sys->should_exit(); }
 // input
-inline bool held(uint16_t b) { return arc_sys->buttons_held() & b; }
-inline bool pressed(uint16_t b) { return arc_sys->buttons_pressed() & b; }
-inline bool released(uint16_t b) { return arc_sys->buttons_released() & b; }
-inline bool repeat(uint16_t b) { return arc_sys->buttons_repeat() & b; }
+ARCLET_INPUT_INLINE bool held(uint16_t b) {
+  ARCLET_MARK_BUTTONS(b);
+  return arc_sys->buttons_held() & b;
+}
+ARCLET_INPUT_INLINE bool pressed(uint16_t b) {
+  ARCLET_MARK_BUTTONS(b);
+  return arc_sys->buttons_pressed() & b;
+}
+ARCLET_INPUT_INLINE bool released(uint16_t b) {
+  ARCLET_MARK_BUTTONS(b);
+  return arc_sys->buttons_released() & b;
+}
+ARCLET_INPUT_INLINE bool repeat(uint16_t b) {
+  ARCLET_MARK_BUTTONS(b);
+  return arc_sys->buttons_repeat() & b;
+}
 // graphics
 inline int width() { return arc_sys->gfx_width(); }
 inline int height() { return arc_sys->gfx_height(); }
@@ -67,8 +84,12 @@ inline void font(const ArcFont &f) { arc_sys->text_font(&f); }
 inline int text(const char *s, int x, int y, uint32_t c, uint32_t align = ARC_ALIGN_LEFT) { return arc_sys->text_draw(s, x, y, c, align); }
 inline const char *tr(const ArcStrings &t, uint32_t id) { return arc_sys->tr(&t, id); }
 // sound
-inline void note(uint32_t ch, uint32_t wave, uint32_t hz, uint32_t vol, uint32_t ms) { arc_sys->snd_note(ch, wave, hz, vol, ms); }
-inline void music(const ArcSong &s) { arc_sys->music_play(&s); }
+inline void note(uint32_t ch, uint32_t wave, uint32_t hz, uint32_t vol, uint32_t ms) {
+  ARCLET_MARK_USE(audio);
+  arc_sys->snd_note(ch, wave, hz, vol, ms);
+}
+inline void music(const ArcSong &s) { ARCLET_MARK_USE(audio); arc_sys->music_play(&s); }
+inline void rumble(uint32_t ms) { ARCLET_MARK_USE(rumble); arc_sys->rumble(ms); }
 // saves
 template <class T> bool saveRead(const char *name, T &value) {
   return arc_sys->named_save_read(name, 0, &value, sizeof value) == int32_t(sizeof value);

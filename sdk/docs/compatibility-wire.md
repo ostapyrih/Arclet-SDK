@@ -48,3 +48,26 @@ when the upload rule is enabled. Previously installed/published games are
 not retroactively rejected. An older firmware loader does not itself gate
 on ACMP when sideloading; the Store uses the verified reported minimum
 when filtering new releases. See [SDK quickstart](../../README.md).
+
+## Build-time detection
+
+Starting with game SDK 0.1.3, the ordinary Xtensa build takes the union of
+**retained** SDK markers in the final linked ELFs of this particular package.
+Markers are local labels, not runtime logging, a C++ text scan or new fields
+in the package. Discarded helpers do not contribute. A retained conditional
+call is potential use, not proof it will run on every device.
+
+| Source | Result |
+| --- | --- |
+| Constant masks in `arc::held`, `pressed`, `released`, `repeat` | Add to optional buttons. Dynamic masks get a reminder, not a guess. |
+| `arc::note`, `arc::music`, ArduboyTones playback, `arc::rumble` | Add optional audio or rumble. Explicit requirements still take precedence. |
+| Network status, local/match wrappers, Sessions, Services, Achievement | Build hints only. Declare access, hosts and policies explicitly. SDK service flags do not enable account permissions. |
+| Game/server segments, sessions and world policies | Existing targets, layout, ABI and structural features; known WASM function export names are advisory, not a signature check or provider selection. |
+| Display and axes, extra heap, required controls | Existing declarations and defaults. Missing `requires` still means core buttons. Static module allocation is reported separately from dynamic game heap. |
+
+Use `arclet inspect path/to/game.arc` to see the final signed metadata.
+The compatibility floor is computed from the merged set. Per-architecture
+packages are resolved independently. Detection cannot see raw SystemApi
+pointer calls, input snapshots, every indirect call or runtime allocation;
+declare these in `game.json` as needed. Absence of markers is not proof of
+non-use. Build hints are not trust evidence for the Store.

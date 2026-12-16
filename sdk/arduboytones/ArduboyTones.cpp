@@ -1,4 +1,5 @@
 #include "ArduboyTones.h"
+#include <arclet/detail/usage.h>
 
 static bool (*g_out_enable)() = nullptr;
 // tone(f1, d1, f2, d2...) builds a short sequence; two buffers so a new call
@@ -11,6 +12,7 @@ static bool enabled() { return !g_out_enable || g_out_enable(); }
 ArduboyTones::ArduboyTones(bool (*outEnable)()) { g_out_enable = outEnable; }
 
 static void playBuf(uint8_t pairs, const uint16_t *src) {
+  ARCLET_MARK_USE(audio);
   if (!enabled()) return arc_sys->tone_stop();
   g_cur ^= 1;
   uint16_t *b = g_buf[g_cur];
@@ -32,6 +34,7 @@ void ArduboyTones::tone(uint16_t f1, uint16_t d1, uint16_t f2, uint16_t d2, uint
   playBuf(3, s);
 }
 void ArduboyTones::tones(const uint16_t *t) {
+  ARCLET_MARK_USE(audio);
   if (enabled()) arc_sys->tone_sequence(t);
   else arc_sys->tone_stop();
 }

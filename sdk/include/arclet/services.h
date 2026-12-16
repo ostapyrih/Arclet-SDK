@@ -6,6 +6,7 @@ class Services : public Sessions {
   bool request(int action,const char *collection,const char *key,uint32_t version,
                const void *data=nullptr,unsigned size=0,bool publish=false,
                const char *owner="",const char *nonce="") {
+    ARCLET_MARK_USE(services);
     if (busy() || !(sys().caps()->flags & ARC_CAP_SESSIONS) || size>128 || (size&&!data)) return false;
     ArcSessionRequest r{};
     r.action=action; r.cursor=version; r.limit=size; r.flags=publish;

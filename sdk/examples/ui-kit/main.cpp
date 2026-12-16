@@ -33,10 +33,10 @@ struct Game {
     gate.enter(raw);
   }
 
-  void update(const SystemApi &api, Input raw, bool small) {
+  void update(Input raw, bool small) {
     Input in=gate.update(raw);
     auto leave=[&](Screen target) { go(target,raw); };
-    auto beep=[&] { if (sound.value) api.snd_note(0,ARC_WAVE_SQUARE,520,4,35); };
+    auto beep=[&] { if (sound.value) arc::note(0,ARC_WAVE_SQUARE,520,4,35); };
     switch (screen) {
       case Screen::Flight:
         x=max(9,min(arc::width()-12,x+3*in.axis(ARC_BTN_LEFT,ARC_BTN_RIGHT)));
@@ -181,7 +181,7 @@ extern "C" int game_main(const SystemApi *sys) {
   Game game;
   while (arc::running()) {
     arc::nextFrame();
-    game.update(*sys,Input::read(*sys),small);
+    game.update(Input::read(*sys),small);
     { Painter ui(*sys,small ? mono : color); game.draw(ui); }
     arc::endFrame();
   }

@@ -78,10 +78,10 @@ class Elf:
 ARCHES = {"esp32": 1, "esp32s3": 2, "riscv32": 3}
 
 
-def pack_segment(elf_path):
+def pack_segment(elf_path, *, usage=None, arch=None):
     """One code segment from a linked module ELF: (text, data, bss_size, entry, relocs)."""
     elf = Elf(open(elf_path, "rb").read())
-    _, text = elf.section(".text")
+    text_index, text = elf.section(".text")
     _, data = elf.section(".data")
     _, bss = elf.section(".bss")
     if text is None:
@@ -104,6 +104,9 @@ def pack_segment(elf_path):
         die("__arc_entry not found in text (link sdk/runtime/crt.cpp)")
 
     syms = list(elf.symbols())
+    if usage is not None:
+        from detection import linked_usage
+        usage[arch] = linked_usage(syms, text_index)
     relocs = []
     for sec_name, off, rtype, sym_idx, _ in elf.relas():
         where = segment_of(off)
@@ -191,19 +194,34 @@ def main():
     ap.add_argument("--memory-report", action="store_true", help="show native module and runtime memory budgets")
     args = ap.parse_args()
 
-    segs = []
+    segs, wasm = [], None
+    usage = {} if args.compatibility else None
     for spec in args.elf:
         arch, _, path = spec.partition("=")
         if arch not in ARCHES or not path:
             die(f"--elf {spec!r}: expected ARCH=path with ARCH one of {', '.join(ARCHES)}")
-        segs.append((ARCHES[arch], arch) + pack_segment(path))
+        segs.append((ARCHES[arch], arch) + pack_segment(path, usage=usage, arch=arch))
 
     if args.server:
         wasm = open(args.server, "rb").read()
         if not wasm.startswith(b"\0asm\1\0\0\0") or len(wasm) > 65536:
             die("expected a WASM v1 module up to 64 KiB")
         segs.append((128, "wasm", wasm, b"", 0, 0, []))
-    manifest, policy, memory = manifest_with_policy(args.name, args.meta, args.ram)
+    meta = json.loads(Path(args.meta).read_bytes()) if args.meta else {}
+    if args.compatibility:
+        from detection import report, with_usage
+        if not args.meta or not args.key:
+            die("build compatibility requires game.json and a signing key")
+        if args.stream_resources and not args.flash:
+            die("streamed resources require the flash layout")
+        if bool(meta.get("server")) != bool(args.server):
+            die("server declaration does not match WASM segment")
+        try:
+            declared = meta
+            meta = with_usage(declared, usage)
+        except ValueError as error:
+            die(str(error))
+    manifest, policy, memory = _manifest(args.name, meta, args.ram)
     if policy and bool(policy & 4) != bool(args.server):
         die("session policy does not match server segment")
     hsize = struct.calcsize(HEADER_FMT)
@@ -230,17 +248,16 @@ def main():
     if args.compatibility:
         import arclet_compat
         from compatibility import resolve
-        if not args.meta or not args.key:
-            die("build compatibility requires game.json and a signing key")
         try:
             root = Path(__file__).resolve().parents[2]
-            meta = json.loads(Path(args.meta).read_bytes())
             if meta.get("kind", "game") != "game":
                 raise ValueError("build compatibility is for ordinary game packages")
             pin, minimum, floor = resolve(root, meta, (major, minor), [name for arch, name, *_ in segs if arch != 128],
                                           flash=args.flash, stream=args.stream_resources, server=bool(args.server))
             blob += arclet_compat.record(blob, pin, minimum, floor)
-            arclet_compat.parse(blob)
+            info = arclet_compat.parse(blob).compatibility
+            layout = "stream" if args.stream_resources else "XIP" if args.flash else "RAM"
+            report(declared, usage, info, layout, wasm)
         except ValueError as error:
             die(str(error))
     signed = ""
@@ -297,8 +314,11 @@ def pack_manifest(name, meta_path, ram):
 
 
 def manifest_with_policy(name, meta_path, ram):
-    import json
     meta = json.load(open(meta_path)) if meta_path else {}
+    return _manifest(name, meta, ram)
+
+
+def _manifest(name, meta, ram):
     kind = meta.get("type", "native")
     ver = [int(x) for x in str(meta.get("version", "0.0.0")).split(".")] + [0, 0]
     modes = meta.get("display", ["mono"] if kind == "arduboy" else ["mono", "color"])
