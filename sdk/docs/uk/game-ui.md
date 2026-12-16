@@ -7,7 +7,7 @@
 З поточного локального репозиторію SDK:
 
 ```sh
-arclet sdk install 0.1.1 --from .
+arclet sdk install 0.1.2 --from .
 arclet build sdk/examples/ui-kit
 arclet sim sdk/examples/ui-kit --display mono --frames 90
 arclet sim sdk/examples/ui-kit --display color --window

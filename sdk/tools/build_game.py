@@ -202,6 +202,17 @@ def main():
     sources += sorted(glob.glob(os.path.join(ROOT, "sdk", "runtime", "*.c*")))
     # A resource file is a byte range; the game defines its block format and index.
     flash = meta.get("flash_xip", False) or "resources" in meta
+    # System packages have a separate privileged release path and never enter
+    # Developer Console. Preserve their legacy format and firmware build flow.
+    compatibility = meta.get("kind", "game") == "game"
+    if compatibility:
+        from arcpack import read_abi
+        from compatibility import resolve
+        try:
+            resolve(ROOT, meta, read_abi(), arches, flash=flash, stream=flash and not meta.get("flash_xip", True),
+                    server=bool(meta.get("server")))
+        except ValueError as error:
+            sys.exit(f"build_game: {error}")
     assembly = None
     if flash:
         if kind != "native":
@@ -253,6 +264,8 @@ def main():
     if "--memory-report" in sys.argv[2:]:
         pack += ["--memory-report"]
     pack += ["--key", key]
+    if compatibility:
+        pack += ["--compatibility"]
     if os.environ.get("ARCLET_SIGN_CERT"):
         pack += ["--cert", os.environ["ARCLET_SIGN_CERT"]]
     if os.path.exists(meta_path):

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "abi": "0.1",
+  "verified_release": {
+    "release": "0.1.36",
+    "source": "8d05c69925bba67133d9b0bccf3a0d6b4287aeb3",
+    "surface": {
+      "engine/include/arclet/arc_format.h": "27bfa45a6c526dca00694982d9119cb0d9942e2000d73a865625de8552773eed",
+      "engine/include/arclet/local.h": "d96b28f0333822a47e0f9d01228ee6cf3df0f93b1af94be0412e8c1dc0c989c4",
+      "engine/include/arclet/memory.h": "f75966d0349675feb07d70df431a021e5c57d4b3f7634ca4d5904b4c2ebf11ca",
+      "engine/include/arclet/system_api.h": "351e1550d5ed6cab61bacfef74ff4bf3012072202185922df1cf77a7909e5107"
+    }
+  },
+  "features": {
+    "format:acl0": "0.1.36",
+    "api:native": "0.1.36",
+    "api:arduboy": "0.1.36",
+    "target:esp32": "0.1.36",
+    "target:esp32s3": "0.1.36",
+    "mode:mono": "0.1.36",
+    "mode:color": "0.1.36",
+    "segment:xip": "0.1.36",
+    "segment:stream": "0.1.36",
+    "segment:wasm": "0.1.36",
+    "feature:audio": "0.1.36",
+    "feature:net": "0.1.36",
+    "feature:sd": "0.1.36",
+    "feature:rumble": "0.1.36",
+    "feature:local": "0.1.36",
+    "feature:match": "0.1.36",
+    "feature:server": "0.1.36",
+    "feature:world": "0.1.36",
+    "feature:sessions": "0.1.36"
+  }
+}

@@ -18,7 +18,7 @@ git clone https://github.com/ostapyrih/Arclet-CLI.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI
-arclet sdk install 0.1.1 --from ./Arclet-SDK
+arclet sdk install 0.1.2 --from ./Arclet-SDK
 arclet new jumper "Jumper" --sdk 0.1.1
 arclet build jumper
 ```
@@ -31,7 +31,7 @@ and their G++ counterparts are required. The driver uses
 set `ARCLET_TOOLCHAIN` to the absolute path of the directory containing both
 compilers. WASM projects also require clang++ with wasm32; Arduboy uses patch.
 
-The main checkout currently contains the **0.1.1 preview payload**, available
+The main checkout currently contains the **0.1.2 preview payload**, available
 locally with the commands above. The existing public SDK 0.1.0 release and CLI
 default remain unchanged. The [Game UI guide](sdk/docs/en/game-ui.md) documents
 the new opt-in widgets and image conversion.
@@ -56,6 +56,12 @@ package = Project.open("jumper").build()  # jumper/build/jumper.arc
 
 Intermediate files are unique to each build. Only completed packages replace
 output files. Neither the source manifest nor a remote Store draft is modified.
+`arclet inspect build/jumper.arc` reads the signed package's SDK, computed
+minimum OS, ABI, and capabilities. Set `min_system` only to raise the
+supported floor; do not use the SDK version as the OS version. Older packages
+can still run locally but need rebuilding for the strict upload workflow.
+See the [compatibility format](sdk/docs/compatibility-wire.md).
+
 Developer keys are created under `$ARCLET_HOME/keys` with private permissions.
 Use your existing trusted development key via `ARCLET_SIGN_KEY` if needed.
 Do not commit keys. A developer key is not a production signing authority.

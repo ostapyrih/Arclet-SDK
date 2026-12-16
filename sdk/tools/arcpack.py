@@ -184,6 +184,7 @@ def main():
     ap.add_argument("--flash", action="store_true", help="native ELF uses the flash/resource layout")
     ap.add_argument("--stream-resources", action="store_true", help="use RAM code and file reads")
     ap.add_argument("--meta", help="game.json")
+    ap.add_argument("--compatibility", action="store_true", help="require and sign game build compatibility")
     ap.add_argument("--key", help="Ed25519 signing key (sdk/tools/arckeys.py)")
     ap.add_argument("--cert", help="publisher certificate (arckeys.py cert); --key is then the publisher key")
     ap.add_argument("--ram", type=int, default=0, help="extra DRAM the game needs at run time")
@@ -226,6 +227,22 @@ def main():
             bodies += b"\0"
     header = struct.pack(HEADER_FMT, ARC_MAGIC, ARC_FORMAT, hsize, hsize, len(manifest), seg_off, len(segs), policy)
     blob = header + manifest + table + bodies
+    if args.compatibility:
+        import arclet_compat
+        from compatibility import resolve
+        if not args.meta or not args.key:
+            die("build compatibility requires game.json and a signing key")
+        try:
+            root = Path(__file__).resolve().parents[2]
+            meta = json.loads(Path(args.meta).read_bytes())
+            if meta.get("kind", "game") != "game":
+                raise ValueError("build compatibility is for ordinary game packages")
+            pin, minimum, floor = resolve(root, meta, (major, minor), [name for arch, name, *_ in segs if arch != 128],
+                                          flash=args.flash, stream=args.stream_resources, server=bool(args.server))
+            blob += arclet_compat.record(blob, pin, minimum, floor)
+            arclet_compat.parse(blob)
+        except ValueError as error:
+            die(str(error))
     signed = ""
     if args.key:
         import arckeys

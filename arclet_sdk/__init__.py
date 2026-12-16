@@ -27,6 +27,11 @@ RELEASES = {
         "2a36b2de56c4d5afdd4973f1810704afd3597f33889a7ef0422f9949851b9cbb",
         "9fcb396712d2fba3f942d6a685675654f901d4920b0e219596070b2f0c5fcd28",
     ),
+    "0.1.2": (
+        "0.1.3",
+        "c5e2218dfdc47319675020da40d8d702ddaa1140bc636c7def8be24db6e645f6",
+        "7ed3fb5f24c55bbd3ebb0047a4a84d4e52c15522b0084c8fed9e59f120329934",
+    ),
 }
 
 

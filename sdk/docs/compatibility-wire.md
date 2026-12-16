@@ -1,0 +1,50 @@
+# Game package compatibility record, ACMP v1
+
+An ordinary ACL0 game has its existing header, 256-byte ARCM, segment
+table and aligned segment bodies. New SDK builds put one 60-byte ACMP record
+immediately after the aligned last segment, immediately before the existing
+optional ARCC certificate and ARSG signature. No header/table offsets for
+existing sections, ARCM definitions, header flags, or native ABI change.
+
+Integers are little-endian. Byte offsets within ACMP:
+
+| Offset | Bytes | Value |
+| ---: | ---: | --- |
+| 0 | 4 | ASCII ACMP |
+| 4 | 2 | Schema 1 |
+| 6 | 2 | Record length 60 |
+| 8 | 6 | Exact SDK payload version (three u16, not all zero) |
+| 14 | 6 | Minimum Arclet OS (three u16, each 0–255, not all zero) |
+| 20 | 6 | Computed OS floor (same bounds as minimum OS) |
+| 26 | 2 | Flags: 0 if minimum equals floor, 1 if minimum is higher |
+| 28 | 32 | SHA-256 of bytes starting at ACL0 through byte 27 of ACMP |
+
+Check the ordered native/Xtensa/optional WASM segments and existing ARCM
+capability masks before using the metadata. ARCM and segment fields are the
+only sources for required/optional buttons, features, axes, display, RAM,
+architecture and ABI. ARCM used masks include the required bits. To display
+optional buttons/features subtract that required set. Optional axes appears
+only when axes used is greater than axes required; it is an available total,
+not the difference. SHA-256 is not a developer signature: an authenticated
+client can generate a report itself. The existing ARSG trust policy remains
+unchanged. Store review signs exactly the validated body including ACMP with
+the existing trusted publishing key, replacing only the previous signing
+envelope. Per-architecture builds recompute ACMP for each complete package.
+
+The SDK's compatibility matrix pins a verified complete SystemApi interface
+and supported format/capability rules to Arclet OS 0.1.36
+(`8d05c699`, which locked the exact tested ABI headers). Since a game can
+call arbitrary members via SystemApi pointers, the computed value is a
+**conservative supported floor**, not a claim that no earlier firmware
+can run a particular game. A project's `min_system` may raise but not
+lower it. SDK, Game ABI, minimum OS, and game version are independent.
+Unknown matrix claims or changed unaudited ABI headers fail the build.
+SDK Game UI and Jet are bundled code, not new firmware APIs.
+
+A legacy package without ACMP still runs through the established offline
+compatibility rules; its SDK and computed OS minimum are **unknown**, not
+0.0.0. New Developer Console uploads must be rebuilt from the compatible SDK
+when the upload rule is enabled. Previously installed/published games are
+not retroactively rejected. An older firmware loader does not itself gate
+on ACMP when sideloading; the Store uses the verified reported minimum
+when filtering new releases. See [SDK quickstart](../../README.md).
