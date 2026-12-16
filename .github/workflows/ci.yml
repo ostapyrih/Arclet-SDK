@@ -25,3 +25,11 @@ jobs:
             c++ -std=c++17 -Isdk/include -Iengine/include "$source" -o /tmp/check
             /tmp/check
           done
+      - name: Assemble offline install files
+        run: python -m pip wheel --no-deps . --wheel-dir dist
+      - run: python -m arclet_sdk.release . --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arclet-sdk-install
+          path: dist/
+          if-no-files-found: error

@@ -4,6 +4,7 @@ An SDK payload is data plus the canonical compiler driver. It lives outside
 site-packages, so projects using different SDK releases can build concurrently.
 """
 from dataclasses import dataclass
+import errno
 import hashlib
 import json
 import os
@@ -13,8 +14,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 DEFAULT_VERSION = "0.1.0"
+PAYLOAD_ROOTS = ("sdk.json", "LICENSE", "sdk", "engine/include", "third_party")
 REPOSITORY = "git@github.com:ostapyrih/Arclet-SDK.git"
 
 
@@ -56,14 +59,14 @@ def _check(root, expected):
 def sdk_root(pin):
     root = home() / "sdks" / version(pin)
     if not root.is_dir():
-        raise ValueError(f"SDK {pin} is not installed. Run arclet sdk install {pin} --from <checkout>")
+        raise ValueError(f"SDK {pin} is not installed. Run arclet sdk install --help for available sources.")
     return _check(root, pin)
 
 
 def _payload(source, staging):
     """Copy only SDK inputs from a trusted checkout, not .git, keys or build output."""
     digest = hashlib.sha256()
-    for item in ("sdk.json", "LICENSE", "sdk", "engine/include", "third_party"):
+    for item in PAYLOAD_ROOTS:
         entry = source / item
         if entry.is_symlink() or source not in entry.resolve().parents:
             raise ValueError(f"Invalid SDK path: {item}")
@@ -85,14 +88,62 @@ def _payload(source, staging):
     return digest.hexdigest()
 
 
-def install(pin, *, source=None, commit=None, sha256=None):
-    """An explicit local checkout or a full commit from the official SSH remote."""
+def _unzip(archive, digest, scratch):
+    """Accept only a verified, bounded, regular-file SDK archive. Never extractall()."""
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("--archive requires --archive-sha256 with a trusted 64-character SHA-256")
+    archive = Path(archive)
+    with archive.open("rb") as source:
+        blob = source.read(16 * 1024 * 1024 + 1)
+    if len(blob) > 16 * 1024 * 1024:
+        raise ValueError("SDK archive exceeds 16 MiB")
+    if hashlib.sha256(blob).hexdigest() != digest:
+        raise ValueError("SDK archive SHA-256 mismatch")
+    import io
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as contents:
+            entries = contents.infolist()
+            if len(entries) > 2048 or sum(entry.file_size for entry in entries) > 64 * 1024 * 1024:
+                raise ValueError("SDK archive exceeds its declared size limits")
+            seen = set()
+            for entry in entries:
+                name = entry.filename
+                parts = name.split("/")
+                mode = (entry.external_attr >> 16) & 0o170000
+                if (not all(parts) or any(part in (".", "..") for part in parts)
+                        or "\\" in name or ":" in name or "\x00" in entry.orig_filename
+                        or mode not in (0, 0o100000)
+                        or not any(name == root or name.startswith(root + "/") for root in PAYLOAD_ROOTS)
+                        or name.casefold() in seen):
+                    raise ValueError(f"Invalid SDK archive path: {name!r}")
+                seen.add(name.casefold())
+                dst = scratch.joinpath(*parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with dst.open("xb") as out:
+                    out.write(contents.read(entry))
+    except (zipfile.BadZipFile, RuntimeError) as e:
+        raise ValueError(f"Invalid SDK archive: {e}") from e
+
+
+def _installed(target, pin, digest):
+    if target.is_symlink() or (target / "SHA256").read_text().strip() != digest:
+        raise ValueError(f"Different content already installed for SDK {pin}; refusing to replace it")
+    return sdk_root(pin)
+
+
+def install(pin, *, source=None, commit=None, archive=None, archive_sha256=None, sha256=None):
+    """Install a trusted checkout, checksum-verified archive or exact GitHub commit."""
     version(pin)
-    if (source is None) == (commit is None):
-        raise ValueError("Specify a trusted checkout or an exact Git commit")
+    if sum(x is not None for x in (source, commit, archive)) != 1:
+        raise ValueError("Specify exactly one of source, commit or archive")
+    if archive is None and archive_sha256 is not None:
+        raise ValueError("--archive-sha256 requires --archive")
     parent = home() / "sdks"
     parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as tmp:
+        if archive is not None:
+            source = Path(tmp) / "archive"
+            _unzip(archive, archive_sha256, source)
         if commit is not None:
             if not re.fullmatch("[0-9a-f]{40}", commit):
                 raise ValueError("Specify the full 40-character SDK commit ID")
@@ -108,10 +159,13 @@ def install(pin, *, source=None, commit=None, sha256=None):
         (stage / "SHA256").write_text(digest + "\n")
         target = parent / pin
         if target.exists():
-            if (target / "SHA256").read_text().strip() != digest:
-                raise ValueError(f"Different content already installed for SDK {pin}; refusing to replace it")
-            return sdk_root(pin)
-        stage.rename(target)
+            return _installed(target, pin, digest)
+        try:
+            stage.rename(target)
+        except OSError as e:
+            if e.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                raise
+            return _installed(target, pin, digest)
     return target
 
 

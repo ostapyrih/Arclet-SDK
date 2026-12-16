@@ -67,3 +67,19 @@ stay in Arclet. The upstream checkout remains usable during migration.
 
 Run `python -m unittest discover -s tests` for manager tests. Set
 `ARCLET_TOOLCHAIN` to enable the native parallel-build regression.
+
+## Offline distribution
+
+GitHub Actions attaches an `arclet-sdk-install` artifact: the SDK manager
+wheel, `arclet-sdk-0.1.0.zip` and checksums. This is a CI artifact, not a
+published firmware or game release. Maintainers can produce identical SDK
+archives from the same checkout without contacting GitHub:
+
+```sh
+python -m arclet_sdk.release . --out dist
+```
+
+Install the manager and CLI wheels from a local wheelhouse, then use the
+SDK archive with its trusted SHA-256. See the
+[CLI offline instructions](https://github.com/ostapyrih/Arclet-CLI#install-offline-without-cloning).
+The SDK payload stays version 0.1.0; the manager wheel is versioned separately.

@@ -55,3 +55,33 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(blobs[0][:4], b"ACL0")
         self.assertEqual(blobs[0][-72:-68], b"ARSG")
         self.assertEqual((game.path / "game.json").read_bytes(), manifest)
+
+    def test_reproducible_archive(self):
+        from arclet_sdk.release import export
+        zip1, digest1, _ = export(ROOT, self.root / "a")
+        zip2, _, _ = export(ROOT, self.root / "b")
+        self.assertEqual(zip1.read_bytes(), zip2.read_bytes())
+        digest = digest1.read_text().split()[0]
+        self.assertEqual(sdk.install(self.pin, archive=zip1, archive_sha256=digest), self.sdk)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            sdk.install(self.pin, archive=zip1, archive_sha256="0" * 64)
+
+    def test_archive_does_not_escape(self):
+        import hashlib
+        from zipfile import ZipFile, ZipInfo
+        for name, mode in (("../escape", 0o100644), ("sdk/link", 0o120777)):
+            archive = self.root / "malformed.zip"
+            with ZipFile(archive, "w") as z:
+                entry = ZipInfo(name)
+                entry.external_attr = mode << 16
+                z.writestr(entry, "never imported")
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "Invalid SDK archive path"):
+                sdk.install(self.pin, archive=archive, archive_sha256=digest)
+        self.assertFalse((self.sdk.parent / "escape").exists())
+
+    def test_two_installers_share_an_immutable_version(self):
+        with patch.dict(os.environ, ARCLET_HOME=str(self.root / "clean-cache")):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                installed = list(pool.map(lambda _: sdk.install(self.pin, source=ROOT), [1, 2]))
+            self.assertEqual(installed[0], installed[1])
