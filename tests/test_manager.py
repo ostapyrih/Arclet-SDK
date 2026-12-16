@@ -85,3 +85,27 @@ class ManagerTest(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 installed = list(pool.map(lambda _: sdk.install(self.pin, source=ROOT), [1, 2]))
             self.assertEqual(installed[0], installed[1])
+
+    def test_published_install(self):
+        from io import BytesIO
+        from arclet_sdk.release import export
+        zipfile, _, _ = export(ROOT, self.root / "release")
+        with patch.dict(os.environ, ARCLET_HOME=str(self.root / "downloaded-sdk")), \
+                patch("urllib.request.urlopen") as get:
+            get.return_value = BytesIO(zipfile.read_bytes())
+            dest = sdk.install_published(self.pin)
+            self.assertEqual(dest.name, self.pin)
+            self.assertTrue(get.call_args.args[0].endswith("/v0.1.1/arclet-sdk-0.1.0.zip"))
+            self.assertEqual(dest, sdk.install_published(self.pin))
+            get.assert_called_once()
+        with patch("urllib.request.urlopen") as get:
+            with self.assertRaisesRegex(ValueError, "release catalog"):
+                sdk.install_published("1.2.3")
+            get.assert_not_called()
+
+    def test_published_install_rejects_corrupt_archive(self):
+        from io import BytesIO
+        with patch.dict(os.environ, ARCLET_HOME=str(self.root / "corrupted")), \
+                patch("urllib.request.urlopen", return_value=BytesIO(b"not SDK")):
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                sdk.install_published(self.pin)

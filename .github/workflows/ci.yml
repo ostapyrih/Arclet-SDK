@@ -25,9 +25,10 @@ jobs:
             c++ -std=c++17 -Isdk/include -Iengine/include "$source" -o /tmp/check
             /tmp/check
           done
-      - name: Assemble offline install files
-        run: python -m pip wheel --no-deps . --wheel-dir dist
-      - run: python -m arclet_sdk.release . --out dist
+      - name: Install pinned release build tools
+        run: 'python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt'
+      - name: Build release candidate without publishing
+        run: python tools/build_release.py --out dist
       - uses: actions/upload-artifact@v4
         with:
           name: arclet-sdk-install

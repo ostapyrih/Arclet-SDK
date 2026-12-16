@@ -19,6 +19,15 @@ import zipfile
 DEFAULT_VERSION = "0.1.0"
 PAYLOAD_ROOTS = ("sdk.json", "LICENSE", "sdk", "engine/include", "third_party")
 REPOSITORY = "git@github.com:ostapyrih/Arclet-SDK.git"
+# Published game payloads are immutable; the wheel and its tag are versioned separately.
+# pin -> (GitHub release version, ZIP SHA-256, normalized payload SHA-256)
+RELEASES = {
+    "0.1.0": (
+        "0.1.1",
+        "2a36b2de56c4d5afdd4973f1810704afd3597f33889a7ef0422f9949851b9cbb",
+        "9fcb396712d2fba3f942d6a685675654f901d4920b0e219596070b2f0c5fcd28",
+    ),
+}
 
 
 def home():
@@ -167,6 +176,33 @@ def install(pin, *, source=None, commit=None, archive=None, archive_sha256=None,
                 raise
             return _installed(target, pin, digest)
     return target
+
+
+def install_published(pin, *, sha256=None):
+    """Download only a known versioned release; never follow a latest pointer."""
+    from urllib import error, request
+    version(pin)
+    entry = RELEASES.get(pin)
+    if not entry:
+        raise ValueError(f"SDK {pin} is not in this manager's release catalog; upgrade the manager or use --archive")
+    release, archive_hash, payload_hash = entry
+    if sha256 and sha256 != payload_hash:
+        raise ValueError("SDK payload SHA-256 does not match the published version")
+    dest = home() / "sdks" / pin
+    if dest.exists():
+        return _installed(dest, pin, payload_hash)
+    url = f"https://github.com/ostapyrih/Arclet-SDK/releases/download/v{release}/arclet-sdk-{pin}.zip"
+    with tempfile.TemporaryDirectory(prefix="arclet-sdk-download-") as folder:
+        archive = Path(folder) / f"arclet-sdk-{pin}.zip"
+        try:
+            with request.urlopen(url, timeout=30) as response:
+                data = response.read(16 * 1024 * 1024 + 1)
+        except error.URLError as exc:
+            raise ValueError(f"SDK {pin} could not be downloaded: {exc.reason}; use --archive to install offline") from exc
+        if len(data) > 16 * 1024 * 1024:
+            raise ValueError("SDK archive exceeds 16 MiB")
+        archive.write_bytes(data)
+        return install(pin, archive=archive, archive_sha256=archive_hash, sha256=payload_hash)
 
 
 @dataclass(frozen=True)

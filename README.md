@@ -10,12 +10,11 @@ No OS checkout, desktop window, account or network connection is needed to build
 
 ## Install from source
 
-Use Python 3.10+ on Linux or macOS. During private staging, use a GitHub account
-with access to both repos. From their common parent directory:
+Use Python 3.10+ on Linux or macOS. These source repositories can be cloned anonymously over HTTPS. From their common parent directory:
 
 ```sh
-git clone git@github.com:ostapyrih/Arclet-SDK.git
-git clone git@github.com:ostapyrih/Arclet-CLI.git
+git clone https://github.com/ostapyrih/Arclet-SDK.git
+git clone https://github.com/ostapyrih/Arclet-CLI.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI
@@ -83,3 +82,37 @@ Install the manager and CLI wheels from a local wheelhouse, then use the
 SDK archive with its trusted SHA-256. See the
 [CLI offline instructions](https://github.com/ostapyrih/Arclet-CLI#install-offline-without-cloning).
 The SDK payload stays version 0.1.0; the manager wheel is versioned separately.
+
+## Published versions
+
+Tool releases use a tag matching the wheel version, currently `v0.1.1`.
+Each GitHub Release has `release.json` (version, source commit, compatibility
+and asset digests) and `SHA256SUMS` (SHA-256 checksums including the manifest).
+When upgrading a fixed dependency, use a new tag rather than replacing an
+asset. Arclet OS also pins each required archive digest in its own lockfile.
+
+Maintainers: merge the intended version to main, verify the Release candidate
+in CI, then push the matching v-tag or run **Actions → Release** on main with
+the exact version and `publish: true`. With `publish: false`, that workflow only
+produces downloadable artifacts. Publication uses the workflow's repository
+permissions; no personal token or firmware signing key is required. There is
+no automatic firmware release, and checksums aren't additional signatures.
+
+To regenerate the archives/wheels from committed HEAD with pinned build tools:
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install --require-hashes --only-binary=:all: -r tools/release-requirements.txt
+python tools/build_release.py --out dist
+```
+
+Use an empty dist directory. Source ZIPs use a canonical layout and fixed
+metadata. Wheels use the commit timestamp and pinned packaging tools; compare
+when using the same Python/build toolchain.
+
+This release's **SDK manager wheel is 0.1.1**, while the games still pin
+**SDK payload 0.1.0** with Arclet ABI **0.1**. The canonical SDK ZIP and its
+hash are unchanged from the tested payload. The manager's built-in release
+catalog maps each exact game SDK version to the original asset and checksum.
+Future manager updates do not replace that asset or move the tag.
