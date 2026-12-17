@@ -1,5 +1,8 @@
 # Інтерфейс гри та зображення
 
+До SDK payload 0.1.3 цей набір звався `arc::ui` у `<arclet/ui.h>`; зміни обидві
+назви, коли переводиш гру на 0.1.5.
+
 Опційні віджети C++17 працюють на наявному canvas гри: **128×64 Mono**
 або **160×120 Color**. Прошивка й ігровий ABI не змінені. Гра сама
 визначає екрани, дії, палітру й частоту кадрів.
@@ -7,7 +10,7 @@
 З поточного локального репозиторію SDK:
 
 ```sh
-arclet sdk install 0.1.2 --from .
+arclet sdk install 0.1.5 --from .
 arclet build sdk/examples/ui-kit
 arclet sim sdk/examples/ui-kit --display mono --frames 90
 arclet sim sdk/examples/ui-kit --display color --window
@@ -20,7 +23,7 @@ arclet sim sdk/examples/ui-kit --display color --window
 але пропускаються. A/B працюють лише на натискання, не на автоповтор;
 якщо натиснути їх одночасно, перемагає B. HOME працює як раніше.
 
-Для інтеграції підключи arclet/ui.h. Зберігай ListState/Confirm/Toggle/Steps
+Для інтеграції підключи arclet/game_ui.h. Зберігай ListState/Confirm/Toggle/Steps
 у стані гри, читай Input після nextFrame(). Painter використовує екранні
 координати та кліпінг. Малюй світ перед UI або передай Restore із
 попередньою камерою, областю обрізання та шрифтом, якщо треба продовжувати

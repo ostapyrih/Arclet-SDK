@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -117,6 +118,30 @@ extern "C" int game_main(const SystemApi *) {
         updated = arclet_compat.inspect(game.build(), required=True)
         self.assertEqual(updated["requires"]["features"], ["audio"])
         self.assertEqual(updated["uses"]["features"], [])
+
+    def test_bss_follows_the_data_segment(self):
+        # Zeroed arrays only: .data is empty. Then data plus a strictly aligned array.
+        for name, source in (("zeroed", "int box[8];"), ("aligned", "alignas(16) int box[8]; volatile int seed = 5;")):
+            project = self.root / name
+            project.mkdir()
+            (project / "game.json").write_text(json.dumps({"id": name, "sdk": self.pin}))
+            (project / "main.cpp").write_text(f"""
+#include <arclet/system_api.h>
+{source}
+extern "C" int game_main(const SystemApi *s) {{ return ++box[s->millis() & 7]{" + seed" if name == "aligned" else ""}; }}
+""")
+            blob = sdk.Project.open(project).build().read_bytes()
+            segments, count = struct.unpack_from("<II", blob, 16)
+            for i in range(count):
+                fields = struct.unpack_from("<B3xHHIIIIII", blob, segments + i * 32)
+                offset, text, data, bss, _, relocs = fields[3:]
+                at = offset + text + data
+                words = struct.unpack_from(f"<{relocs}I", blob, at)
+                targets = [struct.unpack_from("<I", blob, offset + (w & 0x3fffffff))[0] for w in words
+                           if w & 1 << 30 and not w >> 31]
+                self.assertTrue(targets)
+                self.assertTrue(all(t + 4 <= data + bss for t in targets), (name, targets, data, bss))
+                self.assertGreaterEqual(bss, 32)
 
     @unittest.skipUnless(shutil.which("clang++") and shutil.which("wasm-ld"), "requires wasm32 clang/lld")
     def test_real_wasm_and_policies(self):

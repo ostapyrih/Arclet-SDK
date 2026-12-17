@@ -120,4 +120,4 @@ def convert(ctx, asset, read_png):
         symbol=f"{n}_{suffix}"
         ctx.out.append(f"static const uint8_t {symbol}_data[] = {{{','.join(map(str,bytes_))}}};")
         ctx.out.append(f"static const ArcSprite {symbol} = {{{w},{h},{depth},{transparent},1,{symbol}_data}};")
-    ctx.out.append(f"static const arc::ui::Image {n} = {{&{n}_color,&{n}_mono}};")
+    ctx.out.append(f"static const arc::game_ui::Image {n} = {{&{n}_color,&{n}_mono}};")

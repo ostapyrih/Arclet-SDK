@@ -1,5 +1,8 @@
 # Game UI and images
 
+Up to SDK payload 0.1.3 this kit was `arc::ui` in `<arclet/ui.h>`; change both names
+when you move a game to 0.1.5.
+
 Opt-in, header-only C++17 widgets for a game's existing Arclet canvas.
 No firmware update or new Game ABI is needed. The game still owns screens,
 palette, data, actions, pause/resume, frame timing and persistence.
@@ -9,7 +12,7 @@ palette, data, actions, pause/resume, frame timing and persistence.
 From the candidate Arclet-SDK checkout, with the existing CLI and SDK manager:
 
 ```sh
-arclet sdk install 0.1.2 --from .
+arclet sdk install 0.1.5 --from .
 arclet build sdk/examples/ui-kit
 arclet sim sdk/examples/ui-kit --display mono --frames 90
 arclet sim sdk/examples/ui-kit --display color --window
@@ -31,20 +34,20 @@ clip and font explicitly. The ABI cannot read these back.
 
 ```cpp
 #include <arclet/arclet.h>
-#include <arclet/ui.h>
+#include <arclet/game_ui.h>
 
-static constexpr arc::ui::Entry items[] = {{"Resume"}, {"Locked", false}, {"Settings"}};
-arc::ui::ListState menu;  // keep as a game/screen member, not per draw
-arc::ui::InputGate gate; // optional: enter(input) when changing screens
+static constexpr arc::game_ui::Entry items[] = {{"Resume"}, {"Locked", false}, {"Settings"}};
+arc::game_ui::ListState menu;  // keep as a game/screen member, not per draw
+arc::game_ui::InputGate gate; // optional: enter(input) when changing screens
 
 // After nextFrame(), and after drawing your game if needed:
-const auto input = gate.update(arc::ui::Input::read(arc::sys()));
+const auto input = gate.update(arc::game_ui::Input::read(arc::sys()));
 const auto event = menu.update(items,3,3,input);
-if (event.action == arc::ui::Action::Activate) {
+if (event.action == arc::game_ui::Action::Activate) {
   // The game chooses what event.index does.
 }
 {
-  arc::ui::Painter ui(arc::sys());
+  arc::game_ui::Painter ui(arc::sys());
   ui.panel({12,8,104,46});
   menu.draw(ui,{16,11,96,30},items,3,10);
   ui.softkeys({16,43,96,8},"A Open","B Back");

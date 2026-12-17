@@ -30,7 +30,10 @@ SECTIONS
     __init_array_end = .;
   }
 
-  .bss (NOLOAD) : ALIGN(4)
+  /* Right after .data, where the loader puts it. Without the address, a module with no
+     initialized data got its .bss behind the code, and a 16-byte aligned .bss a gap the
+     loader does not know about. */
+  .bss ALIGN(ADDR(.data) + SIZEOF(.data), 4) (NOLOAD) : ALIGN(4)
   {
     *(.bss .bss.* .sbss .sbss.* COMMON)
     . = ALIGN(4);

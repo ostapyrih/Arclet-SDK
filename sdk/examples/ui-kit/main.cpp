@@ -1,10 +1,10 @@
 #include <arclet/arclet.h>
-#include <arclet/ui.h>
+#include <arclet/game_ui.h>
 #include <stdio.h>
 #include "assets.h"
 
 namespace {
-using namespace arc::ui;
+using namespace arc::game_ui;
 enum class Screen { Flight, Pause, Bag, Item, Settings, Talk, Confirm };
 constexpr Theme color{1,4,7,6,10,10,0,2};
 constexpr Theme mono{0,7,7,6,7,7,0,5};

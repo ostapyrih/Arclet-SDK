@@ -89,6 +89,8 @@ def pack_segment(elf_path, *, usage=None, arch=None):
     text_bytes = bytearray(elf.data(text))
     data_bytes = bytearray(elf.data(data)) if data and data[5] else bytearray()
     bss_size = bss[5] if bss else 0
+    if bss_size and not DATA_BASE <= bss[3] < DATA_BASE + (1 << 28):
+        die(f"{elf_path}: .bss is linked at {bss[3]:#x}, outside the data segment")
     text_end = len(text_bytes)
     data_end = DATA_BASE + len(data_bytes) + bss_size
 
@@ -305,8 +307,8 @@ def bits(names, table, what):
     return v
 
 
-# ArcManifest.kind: a game, or a system app (the Store) that gets the privileged API.
-KINDS = {"game": 0, "system": 1}
+# ArcManifest.kind. System apps are built in the Arclet OS repository, with its System API.
+KINDS = {"game": 0}
 
 
 def pack_manifest(name, meta_path, ram):

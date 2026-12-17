@@ -65,8 +65,8 @@ class ImageTest(unittest.TestCase):
             arcasset.build(d,out)
             h=out.read_text()
             self.assertIn("portrait_mono_data[] = {7};",h)
-            self.assertIn("arc::ui::Image portrait",h)
-            self.assertIn("#include <arclet/ui.h>",h)
+            self.assertIn("arc::game_ui::Image portrait",h)
+            self.assertIn("#include <arclet/game_ui.h>",h)
 
     def test_bad_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

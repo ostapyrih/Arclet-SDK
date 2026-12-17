@@ -21,8 +21,8 @@ git clone https://github.com/ostapyrih/Arclet-CLI.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI
-arclet sdk install 0.1.3 --from ./Arclet-SDK
-arclet new jumper "Jumper" --sdk 0.1.3
+arclet sdk install 0.1.5 --from ./Arclet-SDK
+arclet new jumper "Jumper" --sdk 0.1.5
 arclet build jumper
 ```
 
@@ -63,14 +63,14 @@ supported floor; do not use the SDK version as the OS version. Older packages
 can still run locally but need rebuilding for the strict upload workflow.
 See the [compatibility format](sdk/docs/compatibility-wire.md).
 
-### Automatic capabilities (SDK payload 0.1.3, source candidate)
+### Automatic capabilities (SDK payload 0.1.3 and newer)
 
 Build as usual. The build output lists retained SDK calls per target, optional
 additions and policy hints. For example, `arc::pressed(ARC_BTN_X)` and
 `arc::note(...)` add X and audio to the signed optional capabilities unless
 already declared or required. This does **not** make either mandatory. Set
 `requires` explicitly when the game cannot work without a feature. Existing
-projects keep their pinned SDK; install 0.1.3 in a separate SDK directory and
+projects keep their pinned SDK; install 0.1.3 or newer in a separate SDK directory and
 change only the project's `sdk` field to opt in. No new fields are required.
 [Detection coverage and limits](sdk/docs/compatibility-wire.md#build-time-detection).
 
@@ -131,6 +131,14 @@ Use an empty dist directory. Source ZIPs use a canonical layout and fixed
 metadata. Wheels use the commit timestamp and pinned packaging tools; compare
 when using the same Python/build toolchain.
 
+### Moving a game to SDK payload 0.1.5
+
+The game UI kit is now `arc::game_ui` in `<arclet/game_ui.h>` (was `arc::ui` in
+`<arclet/ui.h>`); the widgets did not change. `arc::ui` is the name of the system
+screens inside Arclet OS, which games cannot use. `system_app.h` and `java_host.h`
+moved to the [Arclet OS repository](https://github.com/ostapyrih/Arclet): they were
+never available to games. Projects that pin an older payload build as before.
+
 ### Two version numbers
 
 The **release tag and manager wheel** share one version; the **SDK payload** that
@@ -138,9 +146,11 @@ games pin in `game.json` has its own. They can differ:
 
 | Release tag, manager wheel | SDK payload | Arclet ABI |
 | --- | --- | --- |
+| `v0.1.5` | 0.1.5 | 0.1 |
+| `v0.1.4` | 0.1.3 | 0.1 |
 | `v0.1.3` | 0.1.2 | 0.1 |
 | `v0.1.1` | 0.1.0 | 0.1 |
 
-There is no `v0.1.2` tag and no SDK payload 0.1.1. The manager's built-in release
+There is no `v0.1.2` tag and no SDK payload 0.1.1 or 0.1.4. The manager's built-in release
 catalog maps each payload version to its original asset and checksum. Future
 manager updates do not replace that asset or move the tag.

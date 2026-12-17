@@ -1,8 +1,8 @@
-#include <arclet/ui.h>
+#include <arclet/game_ui.h>
 #include <cassert>
 #include <initializer_list>
 
-using namespace arc::ui;
+using namespace arc::game_ui;
 
 namespace {
 int cam_x,cam_y,sprites,labels;

@@ -1,9 +1,9 @@
-/* Game-local, opt-in UI. This is not the OS/launcher UI API. */
+/* Game-local, opt-in UI. The system screens of Arclet OS (arc::ui) are not part of the SDK. */
 #ifndef ARCLET_GAME_UI_H
 #define ARCLET_GAME_UI_H
 #include <arclet/system_api.h>
 
-namespace arc::ui {
+namespace arc::game_ui {
 
 struct Rect { int x = 0, y = 0, w = 0, h = 0; };
 constexpr int min(int a, int b) { return a < b ? a : b; }
@@ -258,5 +258,5 @@ struct Confirm {
   }
 };
 
-} // namespace arc::ui
+} // namespace arc::game_ui
 #endif
