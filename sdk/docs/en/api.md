@@ -318,26 +318,18 @@ can create sessions. WASM requires a server segment. Keep legacy `world` separat
 
 Use one `arc::Services` from `<arclet/services.h>`. Requests return true when
 queued. Call `poll()` each frame until nonzero. Read result only on 200.
-409 means conflict or unavailable, negative means local failure. Tags,
-keys and collection names use up to 24 ASCII letters, digits, underscores
-or hyphens.
+409 means conflict or unavailable, negative means local failure. Tags and
+session save keys use up to 24 ASCII letters, digits, underscores or hyphens.
 
 - Use create(options), find(tag,mode,cursor), join(code), invite(code,nick),
   start(code), resume(code) and leave(code). Codes are 12 characters.
   Check result.canCreate, count, entries and next. A save key belongs to
   the owner and game across versions. Disconnected seats have a 30s grace period.
-- write(collection,key,revision,bytes,size,publish), read(collection,key,owner),
-  list(collection,cursor,owner), erase(collection,key,revision). Default owner is
-  self. Revision zero creates. Read/write return revision in result.next.
-  Read and RPC return result.count bytes at value(). List returns up to four
-  entries with key in tag and decimal revision in code. Use next until zero.
-  Allow 512 records of 128 bytes. Store a schema byte and migrate using a
-  conditional write against the revision read.
 - rpc(method,nonce,bytes,size) takes up to 64 bytes. Retry the identical request
   with the same unique 8–12 character nonce within 24h. ARC_RPC(handler)
   receives arc::Rpc. Return r.commit(state) or -1. Methods starting with
   shared_ share state across accounts. Other methods own one protected rpc
-  record per player.
+  record per player. Read the RPC response from `value()` for `result.count` bytes.
 - ARC_SESSION_INIT(unsigned capacity) and ARC_SESSION_ACCEPT(unsigned long long
   account,unsigned seat) return 1 to accept. ARC_SESSION_RECORD("add") loads
   the player's rpc/add state for admission. packet[0] holds length followed
@@ -381,14 +373,22 @@ Achievements and server paths sync, but the code and local source settings
 stay on disk. The following service flags also sync.
 
 ```json
-"services": {"matches": true, "runtime": false, "storage": true, "awards": false}
+"services": {"matches": true, "runtime": false, "awards": false}
 ```
 
 Include the generated header `arclet_services.h` and guard optional code
-with `#if ARCLET_SERVICE_STORAGE` or the matching uppercase flag. Rebuild to use
+with `#if ARCLET_SERVICE_RUNTIME` or the matching uppercase flag. Rebuild to use
 new values. Existing sessions, match features, server and achievements can seed
 unset flags. Flags do not implement gameplay, alter signed policies, remove
 server code or disable profile cloud sync. Keep the sessions and server fields
 and achievement definitions in source. Use explicit false to disable a flag.
 Independent changes merge. For conflicts compare both copies before running
 `arclet services games/my-game --prefer local` or `--prefer remote`.
+
+## Cloud Database
+
+Use `arc::Database` from `<arclet/database.h>` to store JSON objects of up to
+4 KiB with revision checks. Declare the `cloud-database` capability and enable
+the project’s Database collection. Paired private Testers builds and Store
+releases use separate records. This is not a player save backup. See the
+[Database demo](../../examples/database-demo/README.md) for get, put and delete.

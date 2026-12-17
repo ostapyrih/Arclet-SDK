@@ -324,7 +324,7 @@ Pixel Yard відкриває список серверів у грі через
 
 Використовуй один `arc::Services` з `<arclet/services.h>`. Кожен запит повертає
 true, коли прийнятий ОС. Викликай `poll()` щокадру до відповіді (0 очікування,
-200 успіх, 409 конфлікт або недоступний запис, від’ємне значення означає
+200 успіх, 409 конфлікт або недоступність, від’ємне значення означає
 локальну помилку). Читай `result` лише після успіху.
 
 - `create(options)`, `find(tag, mode, cursor)`, `join(code)`, `invite(code,nick)`,
@@ -332,18 +332,12 @@ true, коли прийнятий ОС. Викликай `poll()` щокадру
   збереження до 24 символів з A–Z, a–z, 0–9, дефіса та підкреслення.
   Для пошуку читай `result.entries`, `count`, `next` і `canCreate`.
   Дивись `sdk/examples/session-lab`. Ключ прив’язано до власника та гри.
-- `write(collection,key,revision,bytes,size,publish)`, `read(collection,key,owner)`,
-  `list(collection,cursor,owner)`, `erase(collection,key,revision)`. Порожній
-  owner означає себе. Версія 0 створює запис. Після read або write `result.next`
-  містить версію. Після read дані у `value()` довжиною `result.count`. Список дає
-  до 4 ключів у `entries[i].tag`, версію десятковим рядком у `code`, курсор у
-  `next` (0 кінець). До 512 записів по 128 Б. Для міграції зберігай номер
-  схеми в даних, читай стару версію та записуй нову з перевіркою ревізії.
 - `rpc(method, nonce, bytes, size)` приймає до 64 Б. Для повтору того самого
   запиту протягом 24 год використовуй той самий унікальний nonce (8–12 знаків).
   `ARC_RPC(handler)` отримує `arc::Rpc`. Поверни `r.commit(state)` або -1.
   Метод із префіксом `shared_` має спільний стан для гри. Інші методи
-  отримують окремий стан на акаунт у захищеній колекції `rpc`.
+  отримують окремий стан на акаунт у захищеній колекції `rpc`. Відповідь RPC:
+  `result.count` байтів із `value()`.
 - `ARC_SESSION_INIT(unsigned capacity)` і `ARC_SESSION_ACCEPT(unsigned long long
   account,unsigned seat)` повертають 1 для дозволу. `ARC_SESSION_RECORD("add")`
   завантажує запис rpc/add гравця перед допуском. У `packet[0]` довжина,
@@ -392,14 +386,22 @@ SVG/WebP залишаються локальними. Назви мають вм
 на диску. Також синхронізуються прапорці сервісів.
 
 ```json
-"services": {"matches": true, "runtime": false, "storage": true, "awards": false}
+"services": {"matches": true, "runtime": false, "awards": false}
 ```
 
 Підключіть згенерований заголовок `arclet_services.h` та обгорніть потрібний код
-у `#if ARCLET_SERVICE_STORAGE` або відповідну константу іншого сервісу.
+у `#if ARCLET_SERVICE_RUNTIME` або відповідну константу іншого сервісу.
 Після змін перезберіть гру. SDK визначає початкові значення за sessions,
 ознакою match, server та achievements. Перемикачі не змінюють підписані
 версії та системну синхронізацію сейвів. Логіку гри, sessions, шлях до
 серверного модуля й описи досягнень задайте в проєкті. Для вимкнення вкажіть
 false. Незалежні зміни об’єднуються. У разі конфлікту порівняйте копії та
 запустіть `arclet services games/my-game --prefer local` або `--prefer remote`.
+
+## Cloud Database
+
+Використовуй `arc::Database` із `<arclet/database.h>`, щоб зберігати JSON-об’єкти
+до 4 КіБ із перевіркою ревізії. Оголоси можливість `cloud-database` і ввімкни
+колекцію Database у проєкті. Підключені приватні збірки Testers і релізи Store
+мають окремі записи. Це не резервні копії сейвів гравця. Дивись
+[приклад Database](../../examples/database-demo/README.md) для get, put і delete.

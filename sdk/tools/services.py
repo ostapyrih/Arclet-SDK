@@ -1,12 +1,14 @@
 """Offline service header generation. Never contacts Arclet Network."""
 from pathlib import Path
 
-KEYS = ("matches", "runtime", "storage", "awards")
+KEYS = ("matches", "runtime", "awards")
 
 
 def flags(value):
     # Old local manifests may contain a cloud hint. Leave it on disk only.
     if isinstance(value, dict):
+        if "storage" in value:
+            raise ValueError("services.storage was retired; remove it from game.json and use Cloud Database if needed")
         value = {k:v for k,v in value.items() if k != 'cloud'}
     if not isinstance(value, dict) or any(k not in KEYS or type(v) is not bool for k, v in value.items()):
         raise ValueError("services must contain only boolean flags: " + ", ".join(KEYS))

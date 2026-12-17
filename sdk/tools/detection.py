@@ -4,7 +4,7 @@ from arclet_compat import BUTTONS, named
 # Other observed SDK calls are hints only. In particular, even optional network,
 # match and local bits affect the OS permission / session paths.
 OPTIONAL = {"audio", "rumble"}
-OBSERVED = OPTIONAL | {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services"}
+OBSERVED = OPTIONAL | {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services", "cloud_database"}
 
 
 def linked_usage(symbols, text_index):

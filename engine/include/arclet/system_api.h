@@ -140,7 +140,7 @@ typedef struct {
    connected gamepads, so they can change while the game runs. */
 enum { ARC_CAP_NET = 1 << 0, ARC_CAP_SD = 1 << 1, ARC_CAP_BLE = 1 << 2, ARC_CAP_PSRAM = 1 << 3, ARC_CAP_RUMBLE = 1 << 4,
        ARC_CAP_ARCLET_NETWORK = 1 << 5, ARC_CAP_ACHIEVEMENTS = 1 << 6, ARC_CAP_LOCAL = 1 << 7, ARC_CAP_MATCH = 1 << 8, ARC_CAP_SESSIONS = 1 << 9,
-       ARC_CAP_GAME_MEMORY = 1 << 10, ARC_CAP_PACKAGE_RESOURCES = 1 << 11, ARC_CAP_NAMED_SAVES = 1 << 12 };
+       ARC_CAP_GAME_MEMORY = 1 << 10, ARC_CAP_PACKAGE_RESOURCES = 1 << 11, ARC_CAP_NAMED_SAVES = 1 << 12, ARC_CAP_CLOUD_DATABASE = 1 << 13 };
 typedef struct ArcCaps {
   uint16_t size;           /* sizeof(ArcCaps): size of this struct */
   uint8_t display_class;   /* ARC_DISPLAY_* */
