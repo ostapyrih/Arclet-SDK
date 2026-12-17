@@ -1,3 +1,3 @@
 {
-  "sdk": "0.1.6","id": "__ID__", "name": {"en": "__NAME__", "uk": "__NAME__"}, "type": "native",
+  "sdk": "0.1.7","id": "__ID__", "name": {"en": "__NAME__", "uk": "__NAME__"}, "type": "native",
  "version": "0.1.0", "author": "", "display": ["color", "mono"], "license": "MIT"}

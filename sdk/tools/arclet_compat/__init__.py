@@ -17,8 +17,8 @@ ACMP_SIZE = ACMP_FIELDS.size + 32
 SCHEMA = 1
 BUTTONS = dict(zip(("up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2",
                     "start", "select", "l3", "r3"), (1 << n for n in range(16))))
-FEATURES = dict(zip(("audio", "net", "sd", "rumble", "local", "match", "server", "world", "sessions", "cloud-database"),
-                    (1 << n for n in range(10))))
+FEATURES = dict(zip(("audio", "net", "sd", "rumble", "local", "match", "server", "world", "sessions", "cloud-database", "cloud-files"),
+                    (1 << n for n in range(11))))
 ARCH = {1: "esp32", 2: "esp32s3", 3: "riscv32", 128: "wasm"}
 SEMVER = re.compile(r"(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\Z")
 
@@ -125,7 +125,7 @@ def parse(package, *, required=False, allow_system=False):
         if (api not in (1, 2) or not 1 <= modes <= 3 or axes_req not in (0, 2, 4)
                 or axes_used not in (0, 2, 4) or axes_req > axes_used
                 or buttons_req & ~buttons_used or buttons_used & ~0xffff
-                or feats_req & ~feats_used or feats_used & ~0x3ff or ram > wanted):
+                or feats_req & ~feats_used or feats_used & ~0x7ff or ram > wanted):
             raise ValueError("Invalid build capabilities: check display, buttons, axes, features, and RAM in game.json")
         info = {
             "schema": schema, "sdk": text(sdk), "min_system": text(minimum), "os_floor": text(floor),

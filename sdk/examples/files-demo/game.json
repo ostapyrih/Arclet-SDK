@@ -1,0 +1,11 @@
+{
+  "sdk": "0.1.7",
+  "id": "files-demo",
+  "version": "0.1.0",
+  "type": "native",
+  "author": "Arclet",
+  "license": "MIT",
+  "name": {"en": "Cloud Files Demo", "uk": "Демо Cloud Files"},
+  "display": ["mono", "color"],
+  "requires": {"buttons": ["a", "b"], "features": ["cloud-files"]}
+}
