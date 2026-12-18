@@ -21,8 +21,8 @@ git clone https://github.com/ostapyrih/Arclet-CLI.git
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install ./Arclet-SDK ./Arclet-CLI
-arclet sdk install 0.1.5 --from ./Arclet-SDK
-arclet new jumper "Jumper" --sdk 0.1.5
+arclet sdk install 0.1.8 --from ./Arclet-SDK
+arclet new jumper "Jumper" --sdk 0.1.8
 arclet build jumper
 ```
 
@@ -146,6 +146,9 @@ games pin in `game.json` has its own. They can differ:
 
 | Release tag, manager wheel | SDK payload | Arclet ABI |
 | --- | --- | --- |
+| `v0.1.8` | 0.1.8 | 0.1 |
+| `v0.1.7` | 0.1.7 | 0.1 |
+| `v0.1.6` | 0.1.6 | 0.1 |
 | `v0.1.5` | 0.1.5 | 0.1 |
 | `v0.1.4` | 0.1.3 | 0.1 |
 | `v0.1.3` | 0.1.2 | 0.1 |

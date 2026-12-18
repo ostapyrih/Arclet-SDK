@@ -355,6 +355,17 @@ the project’s Database collection. Paired private Testers builds and Store
 releases use separate records. This is not a player save backup. See the
 [Database demo](../../examples/database-demo/README.md) for get, put and delete.
 
+## Cloud Files
+
+`arc::Files` from `<arclet/files.h>` (SDK 0.1.7 or newer, Arclet OS 0.1.48 or
+newer) stores binary files of up to 4 KiB on the console side, with the same
+calls and revision checks as `arc::Database`: `get`, `put`, `erase`, then
+`poll()` each frame and `read()` the result in chunks. Declare the
+`cloud-files` capability, enable game access under Developer Console →
+Services → Cloud Storage and create the collection with rules. Database and
+Files collections are separate namespaces. See the
+[Files demo](../../examples/files-demo/README.md).
+
 ## Automatic matchmaking and managed instances
 
 SDK 0.1.8 adds `<arclet/matchmaking.h>` (`join`, `refresh`, `cancel`) and

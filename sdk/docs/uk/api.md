@@ -364,6 +364,16 @@ false. Незалежні зміни об’єднуються. У разі ко
 мають окремі записи. Це не резервні копії сейвів гравця. Дивись
 [приклад Database](../../examples/database-demo/README.md) для get, put і delete.
 
+## Cloud Files
+
+`arc::Files` із `<arclet/files.h>` (SDK 0.1.7 або новіший, Arclet OS 0.1.48 або
+новіша) зберігає двійкові файли до 4 КіБ на боці приставки з тими самими
+викликами й перевіркою ревізії, що й `arc::Database`: `get`, `put`, `erase`,
+потім `poll()` щокадру і `read()` результату частинами. Оголоси можливість
+`cloud-files`, увімкни доступ гри в Developer Console → Services → Cloud Storage
+і створи колекцію з правилами. Колекції Database і Files — окремі простори імен.
+Дивись [приклад Files](../../examples/files-demo/README.md).
+
 ## Автопідбір і керовані інстанси
 
 У SDK 0.1.8 є `<arclet/matchmaking.h>` для черги та

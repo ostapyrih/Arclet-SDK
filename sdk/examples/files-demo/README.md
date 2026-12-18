@@ -1,6 +1,7 @@
 # Cloud Files Demo
 
-Enable File Storage in the game's selected realm and configure a private
+In Developer Console → Services → Cloud Storage, enable game access in the
+chosen environment (Development, Testers or Store) and create a private
 `diagnostics` collection. Allow `isOwner` on create, read and update and
 allow `text/plain` with a limit of at least 512 bytes. Upload the exact
 signed build. Press A to write and compare the file byte for byte. Repeat
