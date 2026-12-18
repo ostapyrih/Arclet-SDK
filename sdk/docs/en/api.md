@@ -271,50 +271,12 @@ Each room has a private instance with no imports, up to 64 KiB of code,
 Network checks the signed Store every five minutes. Bump the game version
 on every module change. WASM matches need that exact version registered.
 
-## Persistent servers
-
-    arclet new games/my-yard --world
-    arclet build games/my-yard
-    arclet online games/my-yard --nick PlayerOne --servers
-    arclet online games/my-yard --nick PlayerOne --server 1
-
-Use the ID from the list after registering the exact game version on Network.
-For local Studio development add `--network http://127.0.0.1:8787` and see
-Arclet-Network/docs/matches.md for test catalog setup. Pixel Yard calls `arc::rooms::yard()` for server selection inside the game. The Pixel Yard starter uses arrows to move, A to
-toggle a tile and B to leave.
-
-Set `"server":"server/yard.cpp"` and
-`"world":{"max_players":32,"player_servers":false}` in game.json. Capacity is
-1–32. Each version has an official world and independent saves. Enable
-player_servers to allow one public world per account per game version via the
-menu or `--create-server "My Yard"`. The new starter defaults to false. The
-Pixel Yard example enables creation. Network enforces the signed catalog policy.
-
-- Share plain fixed-width State and Command layouts without pointers or padding.
-- Client code includes `<arclet/world.h>`. Call `arc::World<State, Command>`'s
-  poll(sys->millis()) every frame. It returns true on fresh state. Read state,
-  players (bitmask), ready(), lost() and seat(). send(cmd) accepts one command
-  up to 229 bytes. While busy(), the SDK retries every 200 ms and rejects new
-  sends. Queue additional actions in game code.
-- WASM includes `<arclet/world_server.h>`. Declare `arc::Players users` and
-  call users.event(kind, seat, size) at the start of arc_event. Seats 0–31
-  are reused. Use users.id[seat] for player progress. On ARC_PACKET check
-  users.command(seat, size, cmd) and validate the move. The SDK filters retries.
-  An acknowledgement means receipt, independent of validation.
-- On ARC_TICK return users.snapshot(state) for all or users.snapshot(state, seat)
-  for one recipient. Limit state to 194 bytes at 10 Hz. New arrivals receive
-  the next snapshot. For large worlds send a viewport.
-- `ARC_WORLD_SAVE(Board, board)` persists up to 16 KiB. Network restores it
-  before the first ARC_JOIN and saves changes every five seconds, on sleep and
-  on graceful shutdown. Keep cursors and presence outside this region. Empty
-  worlds sleep until the next join. Crashes can lose uncheckpointed changes.
-
 ## Universal sessions and services
 
 Start with `arclet new games/demo --sessions` or read `sdk/examples/session-lab`.
 The signed catalog's `sessions` policy sets `max_players` (1–32), `player_create`,
 `relay`, `wasm` and `save`. When player creation is off only the project owner
-can create sessions. WASM requires a server segment. Keep legacy `world` separate.
+can create sessions. WASM requires a server segment.
 
 Use one `arc::Services` from `<arclet/services.h>`. Requests return true when
 queued. Call `poll()` each frame until nonzero. Read result only on 200.
@@ -368,7 +330,7 @@ within 31 UTF-8 bytes for English and 47 for Ukrainian.
 The Builds page reads `requires`, `uses`, `display`, RAM, network hosts and
 package metadata. Matchmaking edits `sessions.max_players` (1–32),
 `player_create`, `relay` and `save`. WASM follows the relative server source
-path. For world projects use `world.max_players` and `world.player_servers`.
+path.
 Achievements and server paths sync, but the code and local source settings
 stay on disk. The following service flags also sync.
 
@@ -392,3 +354,16 @@ Use `arc::Database` from `<arclet/database.h>` to store JSON objects of up to
 the project’s Database collection. Paired private Testers builds and Store
 releases use separate records. This is not a player save backup. See the
 [Database demo](../../examples/database-demo/README.md) for get, put and delete.
+
+## Automatic matchmaking and managed instances
+
+SDK 0.1.8 adds `<arclet/matchmaking.h>` (`join`, `refresh`, `cancel`) and
+`<arclet/runtime_instances.h>` (`join`, `prepare`, `transfer`). The
+same Sessions policy and one asynchronous request channel apply. A
+linked call to either API raises the signed package floor to Arclet OS
+0.1.50 without raising it for old Sessions-only games. Studio Core
+0.1.4 supports both paths without a console.
+
+Managed instance keys are developer-chosen strings; the game owns any
+persistent state. A transfer keeps the old connection until the target
+accepts the new one. See the [Network guide](https://github.com/ostapyrih/Arclet-Network/blob/main/docs/runtime-instances.md).

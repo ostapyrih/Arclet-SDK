@@ -22,6 +22,7 @@ REPOSITORY = "git@github.com:ostapyrih/Arclet-SDK.git"
 # Published game payloads are immutable; the wheel and its tag are versioned separately.
 # pin -> (GitHub release version, ZIP SHA-256, normalized payload SHA-256)
 RELEASES = {
+    "0.1.8": ("0.1.8", "cfeebe3969d71825322f8bda063209be473da5ecf8629798c5f39103aa1a49c5", "73271c0d145ea737858793d8588aa92b21e6e60993bc74f363a95f69fa950164"),
     "0.1.7": ("0.1.7", "9686a4a06328a166ddd72c908e211def6e61ea9805bbb6371c05dff492596f27", "87e67e1b282a9c8b5dc9a8428892b75ebbabbe677a7f859b329805cffe123f29"),
     "0.1.6": (
         "0.1.6",
@@ -242,8 +243,7 @@ class Project:
     def create(cls, directory, title=None, *, pin=DEFAULT_VERSION, starter="template"):
         root = Path(directory).absolute()
         gid = game_id(root.name)
-        template = {"template": "template", "sessions": "examples/session-lab",
-                    "world": "examples/pixel-yard"}[starter]
+        template = {"template": "template", "sessions": "examples/session-lab"}[starter]
         if root.exists():
             raise FileExistsError(root)
         title = title or gid.replace("-", " ").title()
@@ -251,8 +251,6 @@ class Project:
         data = metadata(src)
         data.update(id=gid, sdk=pin, name={lang: title for lang in data["name"]},
                     author="", version="0.1.0")
-        if starter == "world":
-            data["world"]["player_servers"] = False
         shutil.copytree(src, root)
         (root / "game.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return cls.open(root)

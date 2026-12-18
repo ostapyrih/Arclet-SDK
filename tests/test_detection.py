@@ -145,9 +145,27 @@ extern "C" int game_main(const SystemApi *s) {{ return ++box[s->millis() & 7]{" 
 
     @unittest.skipUnless(shutil.which("clang++") and shutil.which("wasm-ld"), "requires wasm32 clang/lld")
     def test_real_wasm_and_policies(self):
-        for example, expected in (("session-lab", "sessions"), ("pixel-yard", "world")):
+        for example, expected in (("session-lab", "sessions"),):
             game = sdk.Project.open(ROOT / "sdk/examples" / example)
             info = arclet_compat.inspect(game.build(output=self.root / example), required=True)
             self.assertTrue(info["wasm"])
             self.assertIn(expected, info["requires"]["features"])
             self.assertIn("server", info["uses"]["features"])
+
+class ManagedSessionFirmwareFloor(unittest.TestCase):
+    def test_exact_firmware_floor_only_for_linked_calls(self):
+        from detection import linked_session_control
+        from compatibility import resolve
+        sdk = json.loads((ROOT / "sdk.json").read_bytes())["version"]
+        value = {"sdk": sdk, "sessions":{"max_players": 2}}
+        for marker in ("matchmaking", "runtime_instances"):
+            usage=linked_usage([("__arclet_v1_"+marker+"_1",0,3)],3)
+            flag=linked_session_control({"esp32":usage})
+            self.assertTrue(flag)
+            minimum=resolve(ROOT,value,(0,1),["esp32"],managed_sessions=flag)
+            self.assertEqual(minimum[1:],((0,1,50),(0,1,50)))
+            with self.assertRaisesRegex(ValueError,"below the verified OS floor"):
+                resolve(ROOT,{**value,"min_system":"0.1.49"},(0,1),["esp32"],managed_sessions=flag)
+            with self.assertRaisesRegex(ValueError,"require a sessions policy"):
+                resolve(ROOT,{"sdk":sdk},(0,1),["esp32"],managed_sessions=flag)
+        self.assertFalse(linked_session_control({"esp32":linked_usage([("__arclet_v1_sessions_1",0,3)],3)}))

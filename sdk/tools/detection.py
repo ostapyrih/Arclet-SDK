@@ -4,7 +4,7 @@ from arclet_compat import BUTTONS, named
 # Other observed SDK calls are hints only. In particular, even optional network,
 # match and local bits affect the OS permission / session paths.
 OPTIONAL = {"audio", "rumble"}
-OBSERVED = OPTIONAL | {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services", "cloud_database", "cloud_files"}
+OBSERVED = OPTIONAL | {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services", "cloud_database", "cloud_files", "matchmaking", "runtime_instances"}
 
 
 def linked_usage(symbols, text_index):
@@ -123,3 +123,8 @@ def report(meta, by_target, info, layout, wasm):
     sources = [key + ": " + ("game.json" if key in meta else "default")
                for key in ("display", "requires", "ram", "ram_wanted")]
     print("  " + "; ".join(sources) + ". Direct SystemApi usage is not inferred.")
+
+def linked_session_control(by_target):
+    """These calls share Sessions permissions, but require newer firmware."""
+    calls = set().union(*(entry[0] for entry in by_target.values()))
+    return bool(calls & {"matchmaking", "runtime_instances"})

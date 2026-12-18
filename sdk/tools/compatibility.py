@@ -40,7 +40,7 @@ def capabilities(meta, arduboy):
     return display, set(groups["requires"][1] + groups["uses"][1])
 
 
-def resolve(root, meta, abi, arches, *, flash=False, stream=False, server=False):
+def resolve(root, meta, abi, arches, *, flash=False, stream=False, server=False, managed_sessions=False):
     root = Path(root)
     config = json.loads((root / "sdk.json").read_bytes())
     sdk = version(config.get("version"), "Pinned SDK version", 65535)
@@ -71,6 +71,10 @@ def resolve(root, meta, abi, arches, *, flash=False, stream=False, server=False)
         if claim not in policy["features"]:
             raise ValueError(f"No verified minimum Arclet OS for {claim}; use a supported SDK/target")
         floor = max(floor, version(policy["features"][claim], f"Minimum for {claim}", 255))
+    if managed_sessions:
+        if "sessions" not in meta:
+            raise ValueError("Matchmaking and Runtime Instances require a sessions policy")
+        floor = max(floor, (0, 1, 50))
     minimum = floor
     if "min_system" in meta:
         minimum = version(meta["min_system"], "min_system in game.json", 255)
