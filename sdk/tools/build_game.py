@@ -283,7 +283,7 @@ def main():
         run(["clang++", "--target=wasm32", "-mbulk-memory", "-Oz", "-nostdlib", "-fno-exceptions", "-fno-rtti",
              "-I" + os.path.join(ROOT, "sdk/include"), "-Wl,--no-entry,--strip-all,--max-memory=262144",
              "-Wl,--export-if-defined=arc_instance,--export-if-defined=arc_transfer",
-             *(["-Wl,--export=arc_world"] if "world" in meta or meta.get("sessions", {}).get("save") else []), source, "-o", wasm])
+             source, "-o", wasm])
         pack += ["--server", wasm]
     run(pack)
     if meta.get("per_arch_download"):

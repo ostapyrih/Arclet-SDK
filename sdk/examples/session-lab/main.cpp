@@ -27,13 +27,11 @@ extern "C" int game_main(const SystemApi *sys) {
     }
     if (step==Menu) {
       arc::text("A Create   B Join",2,4,7);
-      arc::text("UP Saved game",2,18,7);
       arc::text(text,2,38,7);
-      if (arc::pressed(ARC_BTN_A)||arc::pressed(ARC_BTN_UP)) {
+      if (arc::pressed(ARC_BTN_A)) {
         arc::SessionOptions opt;
         opt.mode=ARC_SESSION_WASM; opt.maxPlayers=8; opt.allowLateJoin=opt.isPublic=true;
         opt.tag="count";
-        if (arc::pressed(ARC_BTN_UP)) opt.saveKey="counter";
         if (sessions.create(opt)) step=Creating;
         else strcpy(text,"Sign in online");
       } else if (arc::pressed(ARC_BTN_B) && sessions.find("count",ARC_SESSION_WASM)) step=Finding;

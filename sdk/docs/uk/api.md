@@ -276,21 +276,23 @@ Network перевіряє підписаний каталог Store кожні 
 ## Сесії та сервіси Network
 
 Створи приклад через `arclet new games/demo --sessions`. У `game.json` секція
-`sessions` визначає `max_players` (1–32), `player_create`, `relay`, `wasm` і
-`save`. Network читає політику з підписаного каталогу для точної версії гри.
-Якщо `player_create=false`, створювати сесії може власник проєкту. Для WASM
-потрібен `server`.
+`sessions` визначає `max_players` (1–32), `player_create`, `relay` і `wasm`.
+Network читає політику з підписаного каталогу для точної версії гри. Якщо `player_create=false`,
+створювати сесії може власник проєкту. Для WASM потрібен `server`.
+Створюючи звичайну кімнату, задай `SessionOptions.maxPlayers` від 1 до 32.
+Підписане `max_players` далі використовується в авто-чергах і шаблонах Runtime.
 
 Використовуй один `arc::Services` з `<arclet/services.h>`. Кожен запит повертає
 true, коли прийнятий ОС. Викликай `poll()` щокадру до відповіді (0 очікування,
-200 успіх, 409 конфлікт або недоступність, від’ємне значення означає
-локальну помилку). Читай `result` лише після успіху.
+200 успіх, 409 конфлікт або недоступність, від’ємне значення означає локальну
+помилку). Читай `result` лише після успіху. Сесії не зберігають стан після
+завершення; для постійних даних гри використовуй [Cloud Database](https://ostapyrih.github.io/Arclet-Docs/uk/cloud-database/).
 
 - `create(options)`, `find(tag, mode, cursor)`, `join(code)`, `invite(code,nick)`,
-  `start(code)`, `resume(code)`, `leave(code)`. Код має 12 символів. Тег і ключ
-  збереження до 24 символів з A–Z, a–z, 0–9, дефіса та підкреслення.
+  `start(code)`, `resume(code)`, `leave(code)`. Код має 12 символів. Тег має
+  до 24 символів з A–Z, a–z, 0–9, дефіса та підкреслення.
   Для пошуку читай `result.entries`, `count`, `next` і `canCreate`.
-  Дивись `sdk/examples/session-lab`. Ключ прив’язано до власника та гри.
+  Дивись `sdk/examples/session-lab`.
 - `rpc(method, nonce, bytes, size)` приймає до 64 Б. Для повтору того самого
   запиту протягом 24 год використовуй той самий унікальний nonce (8–12 знаків).
   `ARC_RPC(handler)` отримує `arc::Rpc`. Поверни `r.commit(state)` або -1.
@@ -302,8 +304,7 @@ true, коли прийнятий ОС. Викликай `poll()` щокадру
   завантажує запис rpc/add гравця перед допуском. У `packet[0]` довжина,
   далі дані. `arc_event` отримує JOIN, LEAVE, PACKET, TICK і FINISH. Поверни
   `ARC_END_SESSION` для завершення. `Players::snapshot(state,seat)` адресує стан
-  одному учаснику, без seat отримають усі. `ARC_WORLD_SAVE` зберігає 16 КіБ
-  лише за наявності saveKey. Після відключення є 30 с на повернення.
+  одному учаснику, без seat отримають усі. Після відключення є 30 с на повернення.
 - `<arclet/netcode.h>` дає NetObject, NetVar та NetTransform. Для кожного
   одержувача зберігай підтверджений Baseline, передавай рівно стільки байтів,
   скільки повернув encode. Для нового учасника або після втрати бази надішли

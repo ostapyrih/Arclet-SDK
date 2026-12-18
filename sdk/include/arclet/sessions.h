@@ -8,7 +8,6 @@ struct SessionOptions {
   bool isPublic = false, allowLateJoin = false;
   uint8_t mode = ARC_SESSION_RELAY;
   const char *tag = "";
-  const char *saveKey = "";
 };
 
 class Sessions {
@@ -23,10 +22,10 @@ protected:
              const char *nick="", uint32_t cursor=0) {
     ARCLET_MARK_USE(sessions);
     if (pending || !(sys().caps()->flags & ARC_CAP_SESSIONS)) return false;
-    ArcSessionRequest r{};
+    ArcSessionRequest r{}; // Includes zeroed reserved bytes for the wire layout.
     r.action=action; r.cursor=cursor; r.limit=opt.maxPlayers; r.mode=opt.mode;
     r.flags=opt.isPublic | (opt.allowLateJoin<<1);
-    if (!copy(r.code,code)||!copy(r.tag,opt.tag)||!copy(r.save,opt.saveKey)||!copy(r.nick,nick)) return false;
+    if (!copy(r.code,code)||!copy(r.tag,opt.tag)||!copy(r.nick,nick)) return false;
     ArcLocal msg{};
     memcpy(msg.data,&r,sizeof r);
     pending=sys().local(ARC_SESSION_BEGIN,0,&msg)==0;

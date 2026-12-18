@@ -275,18 +275,21 @@ on every module change. WASM matches need that exact version registered.
 
 Start with `arclet new games/demo --sessions` or read `sdk/examples/session-lab`.
 The signed catalog's `sessions` policy sets `max_players` (1–32), `player_create`,
-`relay`, `wasm` and `save`. When player creation is off only the project owner
-can create sessions. WASM requires a server segment.
+`relay` and `wasm`. When player creation is off only the project owner can
+create sessions. WASM requires a server segment.
+Set `SessionOptions.maxPlayers` to 1–32 when creating an ordinary room.
+Signed `max_players` still applies to automatic matchmaking and Runtime templates.
 
 Use one `arc::Services` from `<arclet/services.h>`. Requests return true when
 queued. Call `poll()` each frame until nonzero. Read result only on 200.
-409 means conflict or unavailable, negative means local failure. Tags and
-session save keys use up to 24 ASCII letters, digits, underscores or hyphens.
+409 means conflict or unavailable; a negative status means local failure. Use up
+to 24 ASCII letters, digits, underscores or hyphens in tags. Sessions do not
+persist state; use [Cloud Database](https://ostapyrih.github.io/Arclet-Docs/cloud-database/).
 
 - Use create(options), find(tag,mode,cursor), join(code), invite(code,nick),
   start(code), resume(code) and leave(code). Codes are 12 characters.
-  Check result.canCreate, count, entries and next. A save key belongs to
-  the owner and game across versions. Disconnected seats have a 30s grace period.
+  Check result.canCreate, count, entries and next. Disconnected seats have a
+  30-second grace period.
 - rpc(method,nonce,bytes,size) takes up to 64 bytes. Retry the identical request
   with the same unique 8–12 character nonce within 24h. ARC_RPC(handler)
   receives arc::Rpc. Return r.commit(state) or -1. Methods starting with
@@ -297,7 +300,7 @@ session save keys use up to 24 ASCII letters, digits, underscores or hyphens.
   the player's rpc/add state for admission. packet[0] holds length followed
   by data. arc_event handles JOIN, LEAVE, PACKET, TICK and FINISH. Return
   ARC_END_SESSION to close. Players::snapshot(state,seat) targets one player,
-  omit seat for broadcast. ARC_WORLD_SAVE persists 16 KiB with a saveKey.
+  omit seat for broadcast.
 - See `https://github.com/ostapyrih/Arclet/blob/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29/studio/tests/netcode.cpp` for NetObject, NetVar and NetTransform.
   Retain an acknowledged Baseline per observer. Send exactly the byte count
   returned by encode. Send a full snapshot on join or lost baseline.

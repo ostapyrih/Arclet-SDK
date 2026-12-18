@@ -1,6 +1,6 @@
 #include <arclet/world_server.h>
 struct Counter { unsigned int value; };
-ARC_WORLD_SAVE(Counter, counter)
+static Counter counter{};
 static arc::Players users;
 int arc_event(int kind,int seat,int size) {
   users.event(kind,seat,size);

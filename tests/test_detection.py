@@ -22,6 +22,15 @@ import ed25519
 
 
 class DetectionTest(unittest.TestCase):
+    def test_sessions_checkpoint_option_is_not_accepted(self):
+        meta = {"server": "server/main.cpp", "sessions": {
+            "max_players": 8, "player_create": True, "relay": False, "wasm": True,
+        }}
+        _, policy, _ = _manifest("example", meta, 0)
+        self.assertEqual(policy, 0x53010805)
+        for value in (False, True):
+            with self.assertRaisesRegex(SystemExit, "invalid sessions policy"):
+                _manifest("example", {**meta, "sessions": {**meta["sessions"], "save": value}}, 0)
     def test_only_known_text_markers_can_contribute(self):
         names = ["audio", "rumble", "buttons_65535", "dynamic", "net", "sd", "world",
                  "sessions", "local", "match", "networkStatus", "achievement", "services"]
@@ -56,9 +65,9 @@ class DetectionTest(unittest.TestCase):
 
     def test_exports_are_advisory_function_names_not_string_matches(self):
         magic = b"\0asm\1\0\0\0"
-        self.assertEqual(server_exports(magic + b"\0\x09arc_world"), set())
-        self.assertEqual(server_exports(magic + b"\x07\x0d\1\x09arc_world\2\0"), set())
-        self.assertEqual(server_exports(magic + b"\x07\x0d\1\x09arc_world\0\0"), {"arc_world"})
+        self.assertEqual(server_exports(magic + b"\0\x09arc_event"), set())
+        self.assertEqual(server_exports(magic + b"\x07\x0d\1\x09arc_event\2\0"), set())
+        self.assertEqual(server_exports(magic + b"\x07\x0d\1\x09arc_event\0\0"), {"arc_event"})
         for bad in (b"\x07\x81", b"\x07\x01\1", b"\x07\xff\xff\xff\xff\x7f"):
             self.assertIsNone(server_exports(magic + bad))
 

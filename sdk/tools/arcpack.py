@@ -339,13 +339,12 @@ def _manifest(name, meta, ram):
         die("Worlds is retired; use sessions and Cloud Database")
     if "sessions" in meta:
         policy = meta["sessions"]
-        flags = {"player_create", "relay", "wasm", "save"}
+        flags = {"player_create", "relay", "wasm"}
         if (not isinstance(policy, dict)
                 or set(policy) != flags | {"max_players"}
                 or any(type(policy[k]) is not bool for k in flags)
                 or type(policy["max_players"]) is not int or not 1 <= policy["max_players"] <= 32
-                or not (policy["relay"] or policy["wasm"]) or policy["wasm"] != bool(meta.get("server"))
-                or policy["save"] and not policy["wasm"]):
+                or not (policy["relay"] or policy["wasm"]) or policy["wasm"] != bool(meta.get("server"))):
             die("invalid sessions policy or incompatible server")
         f_req |= 256
         f_use |= 256 | FEATURES["match"]
@@ -367,7 +366,7 @@ def _manifest(name, meta, ram):
         die("Worlds is retired; use sessions and Cloud Database")
     if "sessions" in meta:
         encoded = 0x53010000 | (policy["max_players"] << 8)
-        for i, key in enumerate(("player_create", "relay", "wasm", "save")):
+        for i, key in enumerate(("player_create", "relay", "wasm")):
             encoded |= policy[key] << i
     return struct.pack(fmt, ARC_MANIFEST_MAGIC, ARC_FORMAT, size, ver[0] << 16 | ver[1] << 8 | ver[2], API_TYPES[kind],
                        mode_bits, a_req, a_use, b_req, b_use, f_req, f_use, ram_min,
