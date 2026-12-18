@@ -22,6 +22,7 @@ REPOSITORY = "git@github.com:ostapyrih/Arclet-SDK.git"
 # Published game payloads are immutable; the wheel and its tag are versioned separately.
 # pin -> (GitHub release version, ZIP SHA-256, normalized payload SHA-256)
 RELEASES = {
+    "0.1.10": ("0.1.10", "24e4071653e581be72a5a283db542453680f10b52219e8dbe7eb9303d6f43c38", "54f78fb29e9991f8a5f185bedc70214c017183b09d683cfb820bf564f0179f92"),
     "0.1.9": ("0.1.9", "ca57060ff951815cfaf12db4192442c34af966cd9395ad064833093cbd813ca4", "15f92ece6b5226a9f5fd62636cc49468fad9add810a2f40dcbc56b07fa4db963"),
     "0.1.8": ("0.1.8", "cfeebe3969d71825322f8bda063209be473da5ecf8629798c5f39103aa1a49c5", "73271c0d145ea737858793d8588aa92b21e6e60993bc74f363a95f69fa950164"),
     "0.1.7": ("0.1.7", "9686a4a06328a166ddd72c908e211def6e61ea9805bbb6371c05dff492596f27", "87e67e1b282a9c8b5dc9a8428892b75ebbabbe677a7f859b329805cffe123f29"),
