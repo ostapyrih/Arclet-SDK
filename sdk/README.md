@@ -9,7 +9,7 @@ Everything needed to make a game for Arclet. Start here:
 | `include/arclet/arclet.h` | the header a game includes: `SystemApi` plus short `arc::` C++ helpers |
 | [`include/arclet/arclet_2d.h`](docs/en/2d.md) | optional 2D movement, contact, animation, camera and drawing with Firefly Hollow and Beacon Step |
 | `template/` | the starting point for `arclet new` |
-| `examples/` | graphics and sound (Engine Demo), 2D (Firefly Hollow, Beacon Step), 3D (Jet Lab, Jet Track), Game UI (UI Kit), achievements, network (Online Clock), multiplayer (Session Lab, Online Race, Tap Race), Cloud Database and Cloud Files demos |
+| `examples/` | Engine Demo (graphics and sound) and Online Clock (network API) |
 | `tools/` | `build_game.py`, `arcpack.py` (pack and sign), `arcasset.py` (PNG, fonts, sound, translations), `arcfont.py`, `arckeys.py`, `ed25519.py` |
 | `runtime/` | start-up code and a minimal C library linked into every module |
 | `ld/` | the module linker script |
