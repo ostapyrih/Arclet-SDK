@@ -7,12 +7,17 @@ using namespace arc::game_ui;
 namespace {
 int cam_x,cam_y,sprites,labels;
 Rect clip_rect{}, fill_rect{};
-const ArcFont *face;
-ArcFont small{}, main_face{}, world_face{};
+int32_t face;
+constexpr int32_t world_face = 7;
 void screen_clip(int x,int y,int w,int h) { clip_rect={x,y,w,h}; }
 void camera(int x,int y) { cam_x=x; cam_y=y; }
 void paint(int x,int y,int w,int h,uint32_t) { fill_rect={x,y,w,h}; }
-void font(const ArcFont *f) { face=f; }
+void font(int32_t f) { face=f; }
+const ArcSprite *registered[4];
+int32_t image_of(const ArcSprite *s) {
+  for (int i=0;i<4;i++) { if (registered[i]==s) return i+1; if (!registered[i]) { registered[i]=s; return i+1; } }
+  return ARC_GFX_EFULL;
+}
 int sprite_x,sprite_y,label_x,label_y;
 Rect sprite_clip,label_clip;
 const ArcSprite *last_sprite;
@@ -25,13 +30,13 @@ SystemApi api() {
   s.gfx_camera=camera;
   s.gfx_clip=screen_clip;
   s.text_font=font;
-  s.font_builtin=[](uint32_t id)->const ArcFont* { return id==ARC_FONT_SMALL ? &small : &main_face; };
+  s.gfx_image=image_of;
   s.text_draw=[](const char*,int x,int y,uint32_t,uint32_t) {
     ++labels; label_x=x; label_y=y; label_clip=clip_rect; return 6;
   };
-  s.gfx_sprite=[](const ArcSprite *sprite,uint32_t frame,int x,int y,uint32_t flags) {
-    assert(frame==0 && flags==0 && cam_x==0 && cam_y==0);
-    last_sprite=sprite; ++sprites; sprite_x=x; sprite_y=y; sprite_clip=clip_rect;
+  s.gfx_draw=[](int32_t image,uint32_t frame,int x,int y,uint32_t flags) {
+    assert(image>0 && frame==0 && flags==0 && cam_x==0 && cam_y==0);
+    last_sprite=registered[image-1]; ++sprites; sprite_x=x; sprite_y=y; sprite_clip=clip_rect;
   };
   s.gfx_fill_rect=paint;
   s.gfx_rect=paint;
@@ -91,7 +96,7 @@ int main() {
     is_mono=small_mode;
     sprites=labels=0;
     {
-      const Painter u(s,{}, {20,40,{7,9,98,51},&world_face});
+      const Painter u(s,{}, {20,40,{7,9,98,51},world_face});
       u.image({-2,3,6,4},image);
       assert(sprites==1 && last_sprite==(is_mono ? &mono : &color));
       assert(sprite_clip.x==0 && sprite_clip.w==4 &&
@@ -102,11 +107,11 @@ int main() {
       assert(sprites==1);
       u.label({10,5,20,9},"MIRA",Text::Title,ARC_ALIGN_CENTER);
       assert(labels==1 && label_x==20 && label_y==5 && label_clip.w==20);
-      assert(face==(is_mono ? &small : &main_face));
+      assert(face==(is_mono ? ARC_FONT_SMALL : ARC_FONT_MAIN));
       u.fill({-1,-3,8,6},3);
       assert(fill_rect.x==0 && fill_rect.y==0 && fill_rect.w==7 && fill_rect.h==3);
       u.icon({-3,-3,8,8},Icon::Check);
     }
-    assert(cam_x==20 && cam_y==40 && clip_rect.x==7 && clip_rect.w==98 && face==&world_face);
+    assert(cam_x==20 && cam_y==40 && clip_rect.x==7 && clip_rect.w==98 && face==world_face);
   }
 }

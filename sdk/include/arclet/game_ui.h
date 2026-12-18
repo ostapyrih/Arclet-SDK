@@ -32,7 +32,7 @@ enum class Text { Body, Title };
 struct Restore {
   int camera_x = 0, camera_y = 0;
   Rect clip{};
-  const ArcFont *font = nullptr;
+  int32_t font = ARC_FONT_MAIN;
 };
 class Painter {
   const SystemApi &s_;
@@ -56,14 +56,14 @@ class Painter {
         restore_(restore), mono_(s.display_class() == ARC_DISPLAY_MONO) {
     s_.gfx_camera(0,0);
     clip(bounds_);
-    s_.text_font(s_.font_builtin(ARC_FONT_SMALL));
+    s_.text_font(ARC_FONT_SMALL);
   }
   Painter(const Painter &) = delete;
   Painter &operator=(const Painter &) = delete;
   ~Painter() {
     s_.gfx_camera(restore_.camera_x,restore_.camera_y);
     clip(restore_.clip);
-    s_.text_font(restore_.font ? restore_.font : s_.font_builtin(ARC_FONT_MAIN));
+    s_.text_font(restore_.font);
   }
   Rect screen() const { return bounds_; }
   bool mono() const { return mono_; }
@@ -84,7 +84,7 @@ class Painter {
     if (!text || !*text) return;
     clipped(r,[&] {
       const bool large = size == Text::Title && !mono_;
-      s_.text_font(s_.font_builtin(large ? ARC_FONT_MAIN : ARC_FONT_SMALL));
+      s_.text_font(large ? ARC_FONT_MAIN : ARC_FONT_SMALL);
       // text_draw aligns around x; in this API it is not a bounding-box origin.
       const int x = align == ARC_ALIGN_CENTER ? r.x+r.w/2 :
                     align == ARC_ALIGN_RIGHT ? r.x+r.w : r.x;
@@ -96,7 +96,7 @@ class Painter {
     if (!sprite || !sprite->w || !sprite->h) return;
     clipped(r,[&] {
       const int x = r.x+(r.w-int(sprite->w))/2, y = r.y+(r.h-int(sprite->h))/2;
-      s_.gfx_sprite(sprite,0,x,y,0);
+      s_.gfx_draw(s_.gfx_image(sprite),0,x,y,0);
     });
   }
   void icon(Rect r, Icon icon, int color = -1) const {

@@ -39,7 +39,7 @@ struct MoveResult {
 };
 
 struct ActorSprite {
-  const ArcSprite *sprite;
+  int32_t image;  // handle from arc::image()
   uint32_t frame;
   int x, y, depth;  // world draw origin and independent sort key (usually foot Y)
   uint32_t flags = 0;
@@ -56,7 +56,7 @@ inline void drawActors(ActorSprite *items, size_t count) {
   }
   for (size_t i = 0; i < count; ++i) {
     const ActorSprite &item = items[i];
-    if (item.sprite) arc::sprite(*item.sprite, item.frame, item.x, item.y, item.flags);
+    if (item.image > 0) arc::draw(item.image, item.frame, item.x, item.y, item.flags);
   }
 }
 
@@ -66,9 +66,9 @@ inline int extent(int count, int size) {
 }
 
 inline bool fits(const ArcTilemap &map, Rect body, int &max_x, int &max_y) {
-  if (!map.tiles || !map.map || body.w <= 0 || body.h <= 0) return false;
-  max_x = extent(map.cols, map.tiles->w) - body.w;
-  max_y = extent(map.rows, map.tiles->h) - body.h;
+  if (!map.tile_w || !map.tile_h || !map.map || body.w <= 0 || body.h <= 0) return false;
+  max_x = extent(map.cols, map.tile_w) - body.w;
+  max_y = extent(map.rows, map.tile_h) - body.h;
   return body.x >= 0 && body.y >= 0 && body.x <= max_x && body.y <= max_y;
 }
 
@@ -89,8 +89,8 @@ inline bool touches(const ArcTilemap &map, Rect body, Contact side,
                     int max_x, int max_y, Solid &solid) {
   const bool horizontal = side == ContactLeft || side == ContactRight;
   const bool positive = side == ContactRight || side == ContactFloor;
-  const int span = horizontal ? map.tiles->w : map.tiles->h;
-  const int cross_span = horizontal ? map.tiles->h : map.tiles->w;
+  const int span = horizontal ? map.tile_w : map.tile_h;
+  const int cross_span = horizontal ? map.tile_h : map.tile_w;
   const int p = horizontal ? body.x : body.y;
   if (positive ? p == (horizontal ? max_x : max_y) : p == 0) return true;
   const int edge = positive ? p + (horizontal ? body.w : body.h) - 1 : p;
@@ -157,9 +157,9 @@ struct Camera {
 };
 
 inline Camera follow(const ArcTilemap &map, Rect target, int view_w, int view_h) {
-  if (!map.tiles) return {0, 0};
-  return {detail::followAxis(target.x, target.w, view_w, detail::extent(map.cols, map.tiles->w)),
-          detail::followAxis(target.y, target.h, view_h, detail::extent(map.rows, map.tiles->h))};
+  if (!map.tile_w || !map.tile_h) return {0, 0};
+  return {detail::followAxis(target.x, target.w, view_w, detail::extent(map.cols, map.tile_w)),
+          detail::followAxis(target.y, target.h, view_h, detail::extent(map.rows, map.tile_h))};
 }
 
 // Move a body that starts in free space. Sweep every crossed tile edge, X
@@ -169,7 +169,7 @@ template <typename Solid>
 inline bool move(const ArcTilemap &map, Rect &body, int dx, int dy, Solid solid) {
   int max_x, max_y;
   if (!detail::fits(map, body, max_x, max_y)) return false;
-  const int tw = map.tiles->w, th = map.tiles->h;
+  const int tw = map.tile_w, th = map.tile_h;
 
   auto sweep = [&](int pos, int size, int delta, int limit, int span,
                    int first, int last, int step, int cross_step) {

@@ -43,7 +43,7 @@ constexpr ArcSprite hero{8, 8, 4, 0, 2, fox};
 constexpr ArcSprite star{8, 8, 4, 0, 1, light};
 constexpr int cols = 32, rows = 20;
 uint8_t cells[cols * rows];
-const ArcTilemap world{&tiles, cols, rows, cells};
+const ArcTilemap world{cols, rows, tiles.w, tiles.h, cells};
 
 void makeMap() {
   for (int y = 0; y < rows; ++y) {
@@ -111,12 +111,12 @@ extern "C" int game_main(const SystemApi *sys) {
       else round.walk.reset();
     }
     arc::d2::follow(world, p, w, h).apply();
-    arc::tilemap(world, 0, 0);
+    arc::tilemap(tiles, world, 0, 0);
     // Actors and two taller tree crowns go into the same depth-sorted list.
     // A crown overhangs its solid base, but its foot stays at that base.
     arc::d2::ActorSprite actors[6] = {
-        {&tiles, Tree, 8 * 8, 8 * 8 - 3, 9 * 8},
-        {&tiles, Tree, 23 * 8, 11 * 8 - 3, 12 * 8},
+        {arc::image(tiles), Tree, 8 * 8, 8 * 8 - 3, 9 * 8},
+        {arc::image(tiles), Tree, 23 * 8, 11 * 8 - 3, 12 * 8},
     };
     size_t actor_count = 2;
     for (int i = 0; i < 3; ++i) {
@@ -126,14 +126,14 @@ extern "C" int game_main(const SystemApi *sys) {
         round.found[i] = true;
         if (++round.score == 3) sys->log("Firefly Hollow: all lights collected");
       } else {
-        actors[actor_count++] = {&star, 0, x, y - int((sys->frame_count() / 12) & 1), y + 8};
+        actors[actor_count++] = {arc::image(star), 0, x, y - int((sys->frame_count() / 12) & 1), y + 8};
       }
     }
-    actors[actor_count++] = {&hero, round.walk.frame, p.x, p.y, p.y + p.h, round.left ? uint32_t(ARC_FLIP_X) : 0};
+    actors[actor_count++] = {arc::image(hero), round.walk.frame, p.x, p.y, p.y + p.h, round.left ? uint32_t(ARC_FLIP_X) : 0};
     arc::d2::drawActors(actors, actor_count);
     arc::camera(0, 0);
     arc::fillRect(0, 0, 27, 10, 0);
-    arc::sprite(star, 0, 1, 0);
+    arc::draw(star, 0, 1, 0);
     const char count[] = {char('0' + round.score), '/', '3', 0};
     arc::text(count, 9, 1, 6);
     if (round.score == 3) {

@@ -22,7 +22,7 @@ static const uint8_t kTileData[] = {
 };
 static const ArcSprite kTiles = {8, 8, 4, ARC_NO_COLOR, 2, kTileData};
 static uint8_t kMap[40 * 2];
-static const ArcTilemap kGround = {&kTiles, 40, 2, kMap};
+static const ArcTilemap kGround = {40, 2, kTiles.w, kTiles.h, kMap};
 
 // A short tune: C E G C' on square, bass on triangle (rows of {note, vol<<4|wave}).
 #define N(n, v, w) n, (v << 4 | w)
@@ -86,9 +86,9 @@ extern "C" int game_main(const SystemApi *sys) {
     snprintf(buf, sizeof buf, "run #%u", unsigned(launches));
     arc::text(buf, W / 2, 30, 7, ARC_ALIGN_CENTER);
     arc::camera(scroll % 8, 0);
-    arc::tilemap(kGround, 0, H - 16);
+    arc::tilemap(kTiles, kGround, 0, H - 16);
     arc::camera(0, 0);
-    arc::sprite(kHero, (scroll / 8) & 1, x, H - 24, flip ? ARC_FLIP_X : 0);
+    arc::draw(kHero, (scroll / 8) & 1, x, H - 24, flip ? ARC_FLIP_X : 0);
     arc::endFrame();
 
     if (sys->frame_count() % 150 == 0) {

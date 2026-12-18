@@ -33,7 +33,7 @@ constexpr uint16_t palette[16] = {
 };
 constexpr uint8_t mono_levels[256] = {0, 0, 3, 0, 0, 0, 13, 16, 16, 16, 16, 8, 0, 0, 0, 0};
 uint8_t cells[cols * rows];
-const ArcTilemap world{&tiles, cols, rows, cells};
+const ArcTilemap world{cols, rows, tiles.w, tiles.h, cells};
 bool solid(uint8_t tile) { return tile == Stone; }
 
 void makeMap() {
@@ -110,9 +110,9 @@ extern "C" int game_main(const SystemApi *sys) {
     const Camera camera = follow(world, p, width, height);
     camera.apply();
     arc::clear(0);
-    arc::tilemap(world, 0, 0);
-    arc::sprite(beacon, 0, goal + 2, 88);
-    arc::sprite(hero, on_floor ? round.walk.frame : 1, p.x - 1, p.y, round.left ? uint32_t(ARC_FLIP_X) : 0);
+    arc::tilemap(tiles, world, 0, 0);
+    arc::draw(beacon, 0, goal + 2, 88);
+    arc::draw(hero, on_floor ? round.walk.frame : 1, p.x - 1, p.y, round.left ? uint32_t(ARC_FLIP_X) : 0);
     arc::camera(0, 0);
     arc::font(ARC_FONT_SMALL);
     arc::text(uk ? "A: СТРИБОК  B: ЗНОВУ" : "A: JUMP  B: RESET", 3, 3, 7);

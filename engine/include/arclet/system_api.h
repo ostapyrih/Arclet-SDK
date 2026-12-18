@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 #define ARCLET_ABI_MAJOR 0
-#define ARCLET_ABI_MINOR 1 /* pre-release */
+#define ARCLET_ABI_MINOR 2 /* pre-release */
 
 /* Virtual buttons (same bits as the system Input Manager). Which ones exist
    depends on the device and connected gamepads: see caps() */
@@ -52,7 +52,13 @@ enum {
 
 /* ---------------- Engine API data ----------------
    All structs below may live in the game's constant data (the converter in
-   sdk/tools/arcasset.py generates them). Colours are palette indexes. */
+   sdk/tools/arcasset.py generates them). Colours are palette indexes.
+
+   The frame API (PLAN 2.7): the game describes what to draw and the board's
+   render backend draws it, in software or on a GPU. Images and fonts are
+   resources: register one once and draw it by handle. The game never reads
+   the finished frame; pixels it wants to compute or read back live in a
+   surface of its own, which it then draws like any other image. */
 
 /* Graphics modes for gfx_begin(). */
 enum {
@@ -66,6 +72,8 @@ enum { ARC_DISPLAY_MONO = 1, ARC_DISPLAY_COLOR = 2 }; /* display_class() */
 #define ARC_FLIP_Y 2u
 #define ARC_NO_COLOR 0xFFu /* transparent index / empty tile */
 
+/* Image data. Register it with gfx_image() and keep it unchanged until the
+   game exits; the backend may copy it into its own memory. */
 typedef struct ArcSprite {
   uint16_t w, h;       /* size of one frame */
   uint8_t bpp;         /* 4 (two pixels per byte, high nibble first) or 8 */
@@ -74,11 +82,31 @@ typedef struct ArcSprite {
   const uint8_t *data; /* frames * h rows; a row is w (8 bpp) or (w+1)/2 (4 bpp) bytes */
 } ArcSprite;
 
+/* A map of tiles; the tiles are the frames of an image passed to gfx_tilemap(). */
 typedef struct ArcTilemap {
-  const ArcSprite *tiles; /* one frame per tile */
   uint16_t cols, rows;
-  const uint8_t *map;     /* cols*rows tile numbers, row by row; ARC_NO_COLOR = empty */
+  uint16_t tile_w, tile_h; /* must equal the tile image's frame size */
+  const uint8_t *map;      /* cols*rows tile numbers, row by row; ARC_NO_COLOR = empty */
 } ArcTilemap;
+
+/* Resource handles are > 0. Errors: */
+enum { ARC_GFX_EINVAL = -1, ARC_GFX_EFULL = -2, ARC_GFX_ENOMEM = -3, ARC_GFX_EUNSUPPORTED = -4 };
+#define ARC_GFX_IMAGES 64 /* images and surfaces registered at once */
+#define ARC_GFX_FONTS 8   /* fonts, the three built-in ones included */
+
+/* Pixel formats of a game surface. */
+enum {
+  ARC_PIXELS_INDEX4 = 4,  /* palette indexes, two per byte, high nibble first */
+  ARC_PIXELS_INDEX8 = 8,  /* palette indexes */
+  ARC_PIXELS_RGB565 = 16, /* colours, mapped to the nearest palette entry; no transparency, no remap */
+};
+
+/* Whole-frame effects, by name. The backend applies those it can; caps()->effects
+   has bit (1 << ARC_FX_*) for each. strength 0 turns an effect off. */
+enum {
+  ARC_FX_SCANLINES = 1, /* darken every other panel line; strength = darkness 1..255 */
+  ARC_FX_PIXELATE = 2,  /* show the frame in blocks; strength = block size 2..16 */
+};
 
 /* Bitmap font. Glyphs are 1 bpp, rows top to bottom, each row (w+7)/8 bytes,
    most significant bit = leftmost pixel. */
@@ -91,7 +119,7 @@ typedef struct ArcFont {
   const uint8_t *advance;    /* per glyph width in pixels, or NULL = fixed w */
   const uint8_t *bitmaps;    /* count glyphs */
 } ArcFont;
-enum { ARC_FONT_SMALL = 0, ARC_FONT_MAIN = 1, ARC_FONT_LARGE = 2 }; /* built in: 4x6, 5x7, 8x16 */
+enum { ARC_FONT_SMALL = 1, ARC_FONT_MAIN = 2, ARC_FONT_LARGE = 3 }; /* built-in font handles: 4x6, 5x7, 8x16 */
 enum { ARC_ALIGN_LEFT = 0, ARC_ALIGN_CENTER = 1, ARC_ALIGN_RIGHT = 2 };
 
 /* Localised strings: strings[lang * count + id]; NULL = not translated (falls back to English). */
@@ -141,6 +169,7 @@ typedef struct {
 enum { ARC_CAP_NET = 1 << 0, ARC_CAP_SD = 1 << 1, ARC_CAP_BLE = 1 << 2, ARC_CAP_PSRAM = 1 << 3, ARC_CAP_RUMBLE = 1 << 4,
        ARC_CAP_ARCLET_NETWORK = 1 << 5, ARC_CAP_ACHIEVEMENTS = 1 << 6, ARC_CAP_LOCAL = 1 << 7, ARC_CAP_MATCH = 1 << 8, ARC_CAP_SESSIONS = 1 << 9,
        ARC_CAP_GAME_MEMORY = 1 << 10, ARC_CAP_PACKAGE_RESOURCES = 1 << 11, ARC_CAP_NAMED_SAVES = 1 << 12, ARC_CAP_CLOUD_DATABASE = 1 << 13 };
+enum { ARC_RENDER_SOFTWARE = 1, ARC_RENDER_GPU = 2 }; /* ArcCaps::render */
 typedef struct ArcCaps {
   uint16_t size;           /* sizeof(ArcCaps): size of this struct */
   uint8_t display_class;   /* ARC_DISPLAY_* */
@@ -152,6 +181,9 @@ typedef struct ArcCaps {
   uint16_t flags;          /* ARC_CAP_* */
   uint32_t ram_free;       /* largest free block of internal RAM */
   uint32_t psram_free;
+  uint8_t render;          /* ARC_RENDER_*: how this board draws frames */
+  uint8_t images;          /* images that can be registered at once */
+  uint16_t effects;        /* bit (1 << ARC_FX_*) for each effect this board shows */
 } ArcCaps;
 
 /* Online (spec 7.4): only for games that list "net" in game.json (requires or uses),
@@ -228,30 +260,48 @@ typedef struct SystemApi {
   uint32_t (*input_sources)(void);       /* ARC_INPUT_* bits */
   int16_t (*stick)(uint32_t axis);       /* 0 lx, 1 ly, 2 rx, 3 ry: -32767..32767, y negative = up; 0 without a stick */
 
-  /* --- graphics: one canvas, indexed colour --- */
+  /* --- graphics: the frame of an indexed-colour canvas --- */
   int (*gfx_begin)(uint32_t mode);       /* ARC_GFX_*; 0 = ok, <0 = no memory / unsupported */
   int (*gfx_width)(void);
   int (*gfx_height)(void);
   void (*gfx_palette)(uint32_t first, uint32_t count, const uint16_t *rgb565);
   void (*gfx_mono_map)(const uint8_t *levels); /* per colour 0..16 brightness for mono; NULL = by luminance */
   void (*gfx_remap)(uint32_t from, uint32_t to); /* draw `from` as `to` from now on (from==to resets) */
-  void (*gfx_camera)(int x, int y);       /* offset for sprites and tilemaps (world coordinates) */
+  void (*gfx_camera)(int x, int y);       /* offset for images and tilemaps (world coordinates) */
   void (*gfx_clip)(int x, int y, int w, int h); /* w <= 0 = whole canvas */
   void (*gfx_clear)(uint32_t color);
   void (*gfx_pixel)(int x, int y, uint32_t color);
-  uint32_t (*gfx_get_pixel)(int x, int y);
   void (*gfx_line)(int x0, int y0, int x1, int y1, uint32_t color);
   void (*gfx_rect)(int x, int y, int w, int h, uint32_t color);
   void (*gfx_fill_rect)(int x, int y, int w, int h, uint32_t color);
   void (*gfx_circle)(int x, int y, int r, uint32_t color);
   void (*gfx_fill_circle)(int x, int y, int r, uint32_t color);
-  void (*gfx_sprite)(const ArcSprite *s, uint32_t frame, int x, int y, uint32_t flags); /* world coords */
-  void (*gfx_tilemap)(const ArcTilemap *m, int x, int y); /* map origin in world coords */
+  /* Resources. gfx_image registers image data and returns its handle; the same
+     data returns the same handle, so calling it again is cheap but not free. */
+  int32_t (*gfx_image)(const ArcSprite *s);
+  /* A surface: w x h pixels of ARC_PIXELS_* in the game's memory budget, for
+     pixels the game computes or reads. *pixels gets the memory (rows of w
+     pixels, w*bpp/8 bytes rounded up). Call gfx_touch() after changing it;
+     draws use the contents as they are at gfx_touch(). Returns an image handle. */
+  int32_t (*gfx_surface)(uint32_t w, uint32_t h, uint32_t format, uint32_t transparent, uint8_t **pixels);
+  void (*gfx_touch)(int32_t image);
+  void (*gfx_release)(int32_t image);    /* forget an image; frees a surface's memory */
+  void (*gfx_draw)(int32_t image, uint32_t frame, int x, int y, uint32_t flags); /* world coords */
+  void (*gfx_tilemap)(int32_t tiles, const ArcTilemap *m, int x, int y); /* map origin in world coords */
+  /* Effects by name, for the whole frame from now on: 0, or ARC_GFX_EUNSUPPORTED. */
+  int32_t (*gfx_effect)(uint32_t effect, uint32_t strength);
+  /* What is under a point. Images, filled rectangles and filled circles drawn
+     after gfx_tag(t) carry t (0 = none) until the next gfx_tag. gfx_pick
+     returns the tag of the topmost one covering canvas point x, y in the last
+     shown frame (a transparent image pixel does not cover), or 0. */
+  void (*gfx_tag)(uint32_t tag);
+  uint32_t (*gfx_pick)(int x, int y);
   void (*gfx_end_frame)(void);           /* show the frame; waits if the display is still busy */
 
   /* --- text (UTF-8) --- */
-  const ArcFont *(*font_builtin)(uint32_t id); /* ARC_FONT_* */
-  void (*text_font)(const ArcFont *f);
+  int32_t (*gfx_font)(const ArcFont *f);  /* register a font; returns its handle */
+  const ArcFont *(*font_data)(int32_t font); /* the font's metrics and glyphs; NULL = no such font */
+  void (*text_font)(int32_t font);       /* handle from gfx_font or ARC_FONT_* */
   int (*text_draw)(const char *utf8, int x, int y, uint32_t color, uint32_t align); /* returns width */
   int (*text_width)(const char *utf8);
   int (*text_box)(const char *utf8, int x, int y, int w, uint32_t color, uint32_t align); /* wraps; returns height */

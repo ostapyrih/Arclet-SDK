@@ -45,7 +45,7 @@ extern "C" int game_main(const SystemApi *sys) {
     char line[40];
     snprintf(line, sizeof line, "%s %u", arc::tr(text, TEXT_BEST), unsigned(best));
     arc::text(line, 2, 24, 7);
-    arc::sprite(hero, vy < 0 ? 1 : 0, x, y);
+    arc::draw(hero, vy < 0 ? 1 : 0, x, y);
     arc::endFrame();
   }
   return 0;

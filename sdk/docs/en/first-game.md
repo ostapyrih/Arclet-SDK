@@ -52,9 +52,9 @@ Buttons: `ARC_BTN_UP DOWN LEFT RIGHT A B`. HOME belongs to the system.
 arc::clear(1);
 arc::fillRect(0, 100, 160, 20, 3);
 arc::circle(80, 60, 10, 10);
-arc::sprite(hero, frame, x, y, flip ? ARC_FLIP_X : 0);
+arc::draw(hero, frame, x, y, flip ? ARC_FLIP_X : 0);
 arc::camera(scroll_x, 0);           // offset for sprites and tilemaps
-arc::tilemap(level1, 0, 0);
+arc::tilemap(tiles, level1, 0, 0);
 arc::camera(0, 0);                  // HUD without the offset
 ```
 

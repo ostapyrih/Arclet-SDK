@@ -52,9 +52,9 @@ uint16_t f = sys->button_frames(ARC_BTN_A); // скільки кадрів ут�
 arc::clear(1);
 arc::fillRect(0, 100, 160, 20, 3);
 arc::circle(80, 60, 10, 10);
-arc::sprite(hero, frame, x, y, flip ? ARC_FLIP_X : 0);
+arc::draw(hero, frame, x, y, flip ? ARC_FLIP_X : 0);
 arc::camera(scroll_x, 0);           // зсув для спрайтів і тайлмапів
-arc::tilemap(level1, 0, 0);
+arc::tilemap(tiles, level1, 0, 0);
 arc::camera(0, 0);                  // HUD без зсуву
 ```
 

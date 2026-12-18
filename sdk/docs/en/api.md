@@ -51,10 +51,17 @@ One canvas of indexed colours. `gfx_begin(mode)`: `ARC_GFX_COLOR16` / `ARC_GFX_C
 | `gfx_remap(from, to)` | draw `from` as `to` (from==to resets) |
 | `gfx_camera(x, y)` | offset for sprites and tilemaps |
 | `gfx_clip(x, y, w, h)` | clipping; w ≤ 0 = whole canvas |
-| `gfx_clear`, `gfx_pixel`, `gfx_get_pixel`, `gfx_line`, `gfx_rect`, `gfx_fill_rect`, `gfx_circle`, `gfx_fill_circle` | primitives |
-| `gfx_sprite(s, frame, x, y, flags)` | 4/8 bpp sprite, transparent colour, `ARC_FLIP_X/Y` |
-| `gfx_tilemap(m, x, y)` | tilemap; only visible tiles are drawn |
+| `gfx_clear`, `gfx_pixel`, `gfx_line`, `gfx_rect`, `gfx_fill_rect`, `gfx_circle`, `gfx_fill_circle` | primitives |
+| `gfx_image(s)` | register a 4/8 bpp sprite once; returns its image number (the same sprite gives the same number), or `ARC_GFX_EINVAL` / `ARC_GFX_EFULL` |
+| `gfx_draw(image, frame, x, y, flags)` | draw a frame of an image: transparent colour, `ARC_FLIP_X/Y`, palette remap |
+| `gfx_tilemap(tiles, m, x, y)` | tilemap: `tiles` is the image whose frames are the tiles, its size must match `m->tile_w/tile_h`; only visible tiles are drawn |
+| `gfx_surface(w, h, format, transparent, &pixels)` | your own image of `ARC_PIXELS_INDEX4/INDEX8/RGB565` pixels, from the game's memory; write `pixels`, then `gfx_touch(image)` and draw it with `gfx_draw` |
+| `gfx_touch(image)`, `gfx_release(image)` | tell the engine a surface changed; free an image or surface number |
+| `gfx_effect(ARC_FX_*, strength)` | a full-frame effect: `ARC_FX_SCANLINES` (darkness 1..255, colour displays) or `ARC_FX_PIXELATE` (block 2..16); 0 turns it off. `ARC_GFX_EUNSUPPORTED` if this board cannot show it |
+| `gfx_tag(tag)`, `gfx_pick(x, y)` | images, filled rectangles and filled circles drawn after `gfx_tag(t)` carry `t`; `gfx_pick` returns the top tag at a canvas point in the last shown frame (a transparent pixel does not count), 0 for none |
 | `gfx_end_frame()` | show the frame (double buffered: start the next one right away) |
+
+Games describe what to draw; they cannot read the finished frame. Per-pixel work goes into a surface, effects are asked for by name, and `gfx_pick` answers "what is at this point". Images, surfaces and fonts are freed when the game exits. `caps()->render`, `->images` and `->effects` say how this board draws frames.
 
 The older path for Arduboy-style games: `present_mono(frame)` with a 1024-byte buffer. On a colour screen the system shows it in a two-colour theme, scaled by a whole number (2× on 320×240).
 
@@ -62,8 +69,9 @@ The older path for Arduboy-style games: `present_mono(frame)` with a 1024-byte b
 
 | Function | Description |
 |---|---|
-| `font_builtin(id)` | `ARC_FONT_SMALL` (capitals, proportional), `ARC_FONT_MAIN` (5×7), `ARC_FONT_LARGE` (10×16) |
-| `text_font(f)` | pick a font (built-in or your own from the converter) |
+| `text_font(font)` | pick a font by number: `ARC_FONT_SMALL` (capitals, proportional), `ARC_FONT_MAIN` (5×7), `ARC_FONT_LARGE` (10×16) |
+| `gfx_font(f)` | register your own font from the converter; returns its number |
+| `font_data(font)` | the font behind a number (sizes and glyphs), NULL if none |
 | `text_draw(s, x, y, c, align)` | UTF-8, `\n`, `ARC_ALIGN_LEFT/CENTER/RIGHT` relative to x; returns the width |
 | `text_width(s)` | width in pixels |
 | `text_box(s, x, y, w, c, align)` | word wrap within w; returns the height |

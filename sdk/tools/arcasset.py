@@ -287,7 +287,9 @@ def conv_tilemap(ctx, a):
             cells.append(255 if v < 0 else v)
     n = a["name"]
     ctx.out.append(f"static const uint8_t {n}_map[] = {{{c_bytes(cells)}}};")
-    ctx.out.append(f"static const ArcTilemap {n} = {{&{tiles}, {cols}, {len(rows)}, {n}_map}};")
+    tw, th = ctx.sprites[tiles][0], ctx.sprites[tiles][1]
+    # Draw it with arc::tilemap(tiles_sprite, map, x, y): the tiles are an image.
+    ctx.out.append(f"static const ArcTilemap {n} = {{{cols}, {len(rows)}, {tw}, {th}, {n}_map}};")
 
 
 def conv_font(ctx, a):

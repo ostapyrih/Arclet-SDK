@@ -74,13 +74,48 @@ inline void rect(int x, int y, int w, int h, uint32_t c) { arc_sys->gfx_rect(x, 
 inline void fillRect(int x, int y, int w, int h, uint32_t c) { arc_sys->gfx_fill_rect(x, y, w, h, c); }
 inline void circle(int x, int y, int r, uint32_t c) { arc_sys->gfx_circle(x, y, r, c); }
 inline void fillCircle(int x, int y, int r, uint32_t c) { arc_sys->gfx_fill_circle(x, y, r, c); }
-inline void sprite(const ArcSprite &s, uint32_t frame, int x, int y, uint32_t flags = 0) { arc_sys->gfx_sprite(&s, frame, x, y, flags); }
-inline void tilemap(const ArcTilemap &m, int x, int y) { arc_sys->gfx_tilemap(&m, x, y); }
 inline void camera(int x, int y) { arc_sys->gfx_camera(x, y); }
 inline void endFrame() { arc_sys->gfx_end_frame(); }
-// text
-inline void font(uint32_t id) { arc_sys->text_font(arc_sys->font_builtin(id)); }
-inline void font(const ArcFont &f) { arc_sys->text_font(&f); }
+// images: register once (image() returns the same handle for the same data), draw by handle
+inline int32_t image(const ArcSprite &s) { return arc_sys->gfx_image(&s); }
+inline void draw(int32_t image, uint32_t frame, int x, int y, uint32_t flags = 0) {
+  arc_sys->gfx_draw(image, frame, x, y, flags);
+}
+inline void draw(const ArcSprite &s, uint32_t frame, int x, int y, uint32_t flags = 0) {
+  arc_sys->gfx_draw(arc_sys->gfx_image(&s), frame, x, y, flags);
+}
+inline void tilemap(int32_t tiles, const ArcTilemap &m, int x, int y) { arc_sys->gfx_tilemap(tiles, &m, x, y); }
+inline void tilemap(const ArcSprite &tiles, const ArcTilemap &m, int x, int y) {
+  arc_sys->gfx_tilemap(arc_sys->gfx_image(&tiles), &m, x, y);
+}
+// A game's own pixels: write them, touch(), then draw it like an image.
+struct Surface {
+  int32_t image = 0;
+  uint8_t *pixels = nullptr;
+  int w = 0, h = 0, format = 0;
+  bool create(int width, int height, int pixel_format, uint32_t transparent = ARC_NO_COLOR) {
+    release();
+    image = arc_sys->gfx_surface(width, height, pixel_format, transparent, &pixels);
+    if (image <= 0) { image = 0; pixels = nullptr; return false; }
+    w = width; h = height; format = pixel_format;
+    return true;
+  }
+  int stride() const { return (w * format + 7) / 8; }
+  uint16_t *rgb565() const { return format == ARC_PIXELS_RGB565 ? reinterpret_cast<uint16_t *>(pixels) : nullptr; }
+  void touch() const { if (image) arc_sys->gfx_touch(image); }
+  void draw(int x, int y, uint32_t flags = 0) const { if (image) arc_sys->gfx_draw(image, 0, x, y, flags); }
+  void release() {
+    if (image) arc_sys->gfx_release(image);
+    image = 0; pixels = nullptr;
+  }
+};
+inline int32_t effect(uint32_t fx, uint32_t strength) { return arc_sys->gfx_effect(fx, strength); }
+inline void tag(uint32_t t) { arc_sys->gfx_tag(t); }
+inline uint32_t pick(int x, int y) { return arc_sys->gfx_pick(x, y); }
+// text: fonts are resources too; ARC_FONT_* are built in
+inline int32_t addFont(const ArcFont &f) { return arc_sys->gfx_font(&f); }
+inline void font(int32_t font) { arc_sys->text_font(font); }
+inline const ArcFont *fontData(int32_t font) { return arc_sys->font_data(font); }
 inline int text(const char *s, int x, int y, uint32_t c, uint32_t align = ARC_ALIGN_LEFT) { return arc_sys->text_draw(s, x, y, c, align); }
 inline const char *tr(const ArcStrings &t, uint32_t id) { return arc_sys->tr(&t, id); }
 // sound

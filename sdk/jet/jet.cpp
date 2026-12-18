@@ -273,16 +273,12 @@ uint16_t darken(uint16_t color, unsigned loss) {
       ((((color>>5)&63)*scale+127)/255)<<5 | ((color&31)*scale+127)/255);
 }
 
-uint8_t indexFor(uint16_t c) {
-  const uint8_t index = ((c >> 8) & 0xe0) | ((c >> 6) & 0x1c) | ((c >> 3) & 3);
-  // ArcSprite always treats 255 as transparent. Keep white opaque.
-  return index == 255 ? 254 : index;
-}
 }  // namespace
 
 struct View::State {
   Renderer::Camera camera;
   uint16_t *color, *depth;
+  int32_t surface = 0;  // the colour buffer is an RGB565 surface the engine draws
   Renderer::Rasterizer raster;
   State(uint16_t *c, uint16_t *d)
       : color(c), depth(d), raster(c, width, height, d, &camera) {}
@@ -366,14 +362,17 @@ bool View::begin() {
   if (sys().gfx_begin(ARC_GFX_COLOR256) != 0) return false;
   void *storage = sys().memory_alloc(sizeof(State), 0);
   if (!storage) return false;
-  auto *color = static_cast<uint16_t *>(sys().memory_alloc(kPixels * sizeof(uint16_t), 1));
+  uint8_t *pixels = nullptr;
+  const int32_t surface = sys().gfx_surface(width, height, ARC_PIXELS_RGB565, ARC_NO_COLOR, &pixels);
+  auto *color = surface > 0 ? reinterpret_cast<uint16_t *>(pixels) : nullptr;
   auto *depth = color ? static_cast<uint16_t *>(sys().memory_alloc(kPixels * sizeof(uint16_t), 1)) : nullptr;
   if (!depth) {
-    if (color) sys().memory_free(color);
+    if (surface > 0) sys().gfx_release(surface);
     sys().memory_free(storage);
     return false;
   }
   state = new (storage) State(color, depth);
+  state->surface = surface;
   uint16_t palette[256];
   for (int i = 0; i < 256; i++)
     palette[i] = uint16_t(((i >> 5) * 31 / 7 << 11) | (((i >> 2) & 7) * 9 << 5) | ((i & 3) * 31 / 3));
@@ -385,10 +384,11 @@ bool View::begin() {
 
 View::~View() {
   if (!state) return;
-  auto *color = state->color, *depth = state->depth;
+  auto *depth = state->depth;
+  const int32_t surface = state->surface;
   state->~State();
   sys().memory_free(depth);
-  sys().memory_free(color);
+  sys().gfx_release(surface);
   sys().memory_free(state);
 }
 
@@ -704,13 +704,10 @@ bool View::shadow(const Scene &scene, const ShadowPlane &plane, uint16_t color, 
 
 void View::blit() const {
   if (!state) return;
-  uint8_t indices[width];
-  const ArcSprite row = {width, 1, 8, ARC_NO_COLOR, 1, indices};
+  // The engine maps the colours to the frame's palette (set in begin()).
+  sys().gfx_touch(state->surface);
   arc::camera(0, 0);
   sys().gfx_clip(0, 0, 0, 0);
-  for (int y = 0; y < height; y++) {
-    for (int x = 0; x < width; x++) indices[x] = indexFor(state->color[y * width + x]);
-    arc::sprite(row, 0, 0, y);
-  }
+  sys().gfx_draw(state->surface, 0, 0, 0, 0);
 }
 }  // namespace arc::jet
