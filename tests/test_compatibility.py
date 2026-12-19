@@ -56,6 +56,14 @@ class CompatRecordTest(unittest.TestCase):
                 # Developer transport removes only ARCC/ARSG; the record stays.
                 self.assertEqual(parse(blob[:pkg.body_end]).compatibility, info)
 
+    def test_every_named_feature_survives_the_package_check(self):
+        # 3D is bit 11; a mask that stopped at 0x7ff refused every 3D build (SDK 0.1.11).
+        meta = {"type": "native", "version": "1.0.0", "display": ["color"],
+                "requires": {"buttons": ["a"], "features": ["3d"]}, "uses": {"features": ["cloud-files"]}}
+        info = parse(fixture(meta), required=True).compatibility
+        self.assertEqual(info["requires"]["features"], ["3d"])
+        self.assertEqual(info["uses"]["features"], ["cloud-files"])
+
     def test_legacy_is_locally_readable_but_not_uploadable(self):
         blob = fixture(compat=False)
         self.assertEqual(parse(blob).body_end, 320)
