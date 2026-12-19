@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 #define ARC_MAGIC 0x304C4341u      /* "ACL0" little-endian */
-#define ARC_FORMAT_VERSION 0       /* pre-release */
+#define ARC_FORMAT_VERSION 1       /* ABI 1.0; version 0 was the pre-release format */
 #define ARC_DATA_LINK_BASE 0x20000000u
 
 #define ARC_RELOC_OFFSET_MASK 0x3FFFFFFFu
@@ -41,26 +41,7 @@ typedef struct ArcFlashLayout {
 #define ARC_ARCH_XTENSA_ESP32 1    /* ESP32 (LX6) */
 #define ARC_ARCH_XTENSA_ESP32S3 2  /* ESP32-S3 (LX7) */
 #define ARC_ARCH_RISCV32 3         /* ESP32-C3/C6/P4: planned */
-
-#define ARC_API_NATIVE 1   /* uses SystemApi directly (Arclet SDK) */
-#define ARC_API_ARDUBOY 2  /* Arduboy2 compatibility layer */
-
-#define ARC_MODE_MONO (1u << 0)   /* runs on 128x64 mono displays */
-#define ARC_MODE_COLOR (1u << 1)  /* runs on colour displays */
-
-/* Features a game needs (needs) or can use (uses). Buttons are ARC_BTN_* bits. */
-#define ARC_FEAT_AUDIO (1u << 0)    /* sound is essential (rhythm games) */
-#define ARC_FEAT_NET (1u << 1)      /* Wi-Fi */
-#define ARC_FEAT_SD (1u << 2)       /* microSD */
-#define ARC_ARCH_WASM 128
-#define ARC_FEAT_MATCH (1u << 5)
-#define ARC_FEAT_SERVER (1u << 6)
-#define ARC_FEAT_WORLD (1u << 7)
-#define ARC_FEAT_SESSIONS (1u << 8)
-#define ARC_FEAT_CLOUD_DATABASE (1u << 9) /* game developer Database permission */
-#define ARC_FEAT_LOCAL (1u << 4)     /* nearby multiplayer */
-#define ARC_FEAT_RUMBLE (1u << 3)
-#define ARC_FEAT_3D (1u << 11)     /* 3D through a render3d driver (render3d.h) */
+#define ARC_ARCH_WASM 128          /* the server segment of an online game */
 
 /* What a module is (ArcManifest.kind). A system app (the Store) gets the privileged
    ArcSystemApi (system_app.h) when its signer is trusted for it. */
@@ -118,40 +99,75 @@ typedef struct ArcHeader {
 
 #define ARC_MANIFEST_MAGIC 0x4D435241u /* "ARCM" */
 
+/* An interface the package needs (ARC_REQ_REQUIRED) or can use: abi.h ARC_IF_* at
+   ARC_VERSION(major, minor). The OS refuses to start a package without a required one. */
+#define ARC_REQ_REQUIRED 0x8000u
+typedef struct ArcRequirement {
+  uint16_t id;      /* ARC_IF_*, | ARC_REQ_REQUIRED */
+  uint16_t version; /* ARC_VERSION(major, minor): the oldest it works with */
+} ArcRequirement;
+#define ARC_MANIFEST_INTERFACES 20
+
+/* Permissions the player or the project grants (ArcManifest.permissions). */
+#define ARC_PERMIT_NET (1u << 0)            /* HTTPS to the hosts in net_hosts */
+#define ARC_PERMIT_CLOUD_DATABASE (1u << 1) /* the project's Cloud Database */
+#define ARC_PERMIT_CLOUD_FILES (1u << 2)    /* the project's Cloud Files */
+#define ARC_PERMIT_KNOWN 0x7u
+
+/* Signed with the package. Everything the OS, the Store and Studio decide a launch by
+   is here; nothing is read from anywhere else. */
 typedef struct ArcManifest {
   uint32_t magic;            /* ARC_MANIFEST_MAGIC */
   uint16_t version;          /* ARC_FORMAT_VERSION */
   uint16_t size;             /* sizeof(ArcManifest) */
   uint32_t game_version;     /* major << 16 | minor << 8 | patch */
-  uint8_t api_type;          /* ARC_API_* */
-  uint8_t display_modes;     /* ARC_MODE_* */
-  uint8_t axes_required;     /* analog sticks x2 axes: 0, 2 or 4 */
+  uint32_t kind;             /* ARC_KIND_* */
+  uint16_t sdk[3];           /* the SDK it was built with: provenance, not a requirement */
+  uint8_t min_os[3];         /* the oldest Arclet OS it runs on, >= os_floor */
+  uint8_t os_floor[3];       /* what the SDK computed from the required interfaces */
+  /* display */
+  uint8_t panels;            /* bit (1 << ARC_PANEL_*) of each panel it runs on (system_api.h) */
+  uint8_t canvas_formats;    /* bit (1 << ARC_CANVAS_*) it can draw in */
+  uint16_t canvas_min_w, canvas_min_h; /* the smallest canvas it lays out */
+  /* input */
+  uint8_t actions_required;  /* ARC_ACTION_* */
+  uint8_t actions_used;      /* superset of required */
+  uint8_t axes_required;     /* analog axes: 0, 2 or 4 */
   uint8_t axes_used;
-  uint32_t buttons_required; /* ARC_BTN_* the game cannot be played without */
-  uint32_t buttons_used;     /* ARC_BTN_* it uses when present (superset of required) */
-  uint32_t needs;            /* ARC_FEAT_* */
-  uint32_t uses;             /* ARC_FEAT_* */
-  uint32_t ram_min;          /* DRAM needed at run time beyond data+bss (canvas etc.) */
+  uint16_t buttons_required; /* ARC_BTN_* it cannot do without, beyond its actions */
+  uint16_t buttons_used;
+  uint8_t pointer;           /* 0 none, 1 uses one, 2 needs one */
+  uint8_t interface_count;   /* entries used in interfaces[] */
+  /* hardware and permissions */
+  uint32_t hardware_required; /* ARC_HW_* */
+  uint32_t hardware_used;     /* superset of required */
+  uint32_t permissions;       /* ARC_PERMIT_* */
+  uint32_t ram_min;          /* heap needed at run time beyond data+bss (canvas etc.) */
   uint32_t ram_wanted;       /* more makes it better (bigger caches) */
   uint16_t preview_w, preview_h;
   uint32_t preview_offset;   /* 0 = no preview */
+  ArcRequirement interfaces[ARC_MANIFEST_INTERFACES];
   char id[28];               /* NUL-terminated */
   char title_en[32];         /* UTF-8, NUL-terminated */
   char title_uk[48];
   char author[32];
-  char net_hosts[64];        /* ARC_FEAT_NET: hosts it may reach, comma-separated ("a.org,b.net") */
-  uint32_t kind;             /* ARC_KIND_* */
+  char net_hosts[64];        /* ARC_PERMIT_NET: hosts it may reach, comma-separated ("a.org,b.net") */
 } ArcManifest;
+#ifdef __cplusplus
+static_assert(sizeof(ArcManifest) == 356, "ArcManifest is part of the signed package format");
+#else
+_Static_assert(sizeof(ArcManifest) == 356, "ArcManifest is part of the signed package format");
+#endif
 
 typedef struct ArcSegment {
   uint8_t arch;              /* ARC_ARCH_* */
   uint8_t reserved[3];
-  uint16_t abi_major, abi_minor;
+  uint16_t abi_major, abi_minor; /* the oldest ABI 1.x minor its code needs */
   uint32_t offset;           /* of text, from the start of the file */
   uint32_t text_size;        /* multiple of 4 */
   uint32_t data_size;
   uint32_t bss_size;
-  uint32_t entry;            /* offset of game_main's entry in text */
+  uint32_t entry;            /* offset of __arc_entry(const ArcHost *) in text */
   uint32_t reloc_count;
 } ArcSegment;
 

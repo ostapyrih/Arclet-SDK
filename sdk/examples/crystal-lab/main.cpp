@@ -49,9 +49,9 @@ int32_t meshOf(const Vertex *v, uint16_t vc, const Face *f, uint16_t fc, const M
 }
 }  // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
+extern "C" int game_main(const ArcSys *sys) {
   if (!available() || !canvas()) {
-    sys->log("Crystal Lab needs a colour display with the 3D driver");
+    sys->core->log("Crystal Lab needs a colour display with the 3D driver");
     return 0;
   }
   arc::frameRate(30);
@@ -74,7 +74,7 @@ extern "C" int game_main(const SystemApi *sys) {
   const int32_t paneMesh = meshOf(paneVerts, 4, planeFaces, 2, glass, 2);
   const int32_t mastMesh = meshOf(mastVerts, 4, planeFaces, 2, mastPaint, 1);
   if (floorMesh < 0 || crystalMesh < 0 || flagMesh < 0 || paneMesh < 0 || mastMesh < 0 || bilinear < 0) {
-    sys->log("Crystal Lab: could not register its meshes");
+    sys->core->log("Crystal Lab: could not register its meshes");
     return -1;
   }
 
@@ -138,6 +138,6 @@ extern "C" int game_main(const SystemApi *sys) {
     arc::text(shadowMap ? "B  SHADOW MAP" : "B  FLOOR SHADOW", 76, 111, 254);
     arc::endFrame();
   }
-  sys->log("Crystal Lab exited cleanly");
+  sys->core->log("Crystal Lab exited cleanly");
   return 0;
 }

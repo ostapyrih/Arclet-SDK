@@ -23,8 +23,13 @@ using Shadow = ArcShadow3;
 constexpr int width = ARC_R3D_WIDTH, height = ARC_R3D_HEIGHT;
 
 // True when this console has a 3D driver loaded for the game.
-inline bool available() { return sys().caps()->render3d >= ARC_R3D_VERSION; }
-inline bool hasEffect(int effect) { return sys().caps()->effects3d & (1u << effect); }
+inline bool available() { return sys().r3d != nullptr; }
+inline ArcR3dInfo info() {
+  ArcR3dInfo i{};
+  if (sys().r3d) sys().r3d->info(&i);
+  return i;
+}
+inline bool hasEffect(int effect) { return info().effects & (1u << effect); }
 
 // A colour canvas with an RGB332 palette (index 254 is white), which the 3D view
 // and a HUD share. Returns false on a mono display or without memory.
@@ -36,14 +41,14 @@ constexpr uint8_t color(uint16_t rgb565) {
 }
 
 // Handles: positive on success, ARC_GFX_E* (negative) on failure.
-inline int32_t texture(const Texture &t) { return sys().r3d_texture(&t); }
-inline int32_t mesh(const Mesh &m) { return sys().r3d_mesh(&m); }
-inline void touch(int32_t handle) { sys().r3d_touch(handle); }
-inline void release(int32_t handle) { sys().r3d_release(handle); }
+inline int32_t texture(const Texture &t) { return sys().r3d->texture(&t); }
+inline int32_t mesh(const Mesh &m) { return sys().r3d->mesh(&m); }
+inline void touch(int32_t handle) { sys().r3d->touch(handle); }
+inline void release(int32_t handle) { sys().r3d->release(handle); }
 
 // One frame: begin, draw, shadow, effect, end.
-inline bool begin(const View &v) { return sys().r3d_begin(&v) == 0; }
-inline bool draw(int32_t mesh, const Draw &d) { return sys().r3d_draw(mesh, &d) == 0; }
+inline bool begin(const View &v) { return sys().r3d->begin(&v) == 0; }
+inline bool draw(int32_t mesh, const Draw &d) { return sys().r3d->draw(mesh, &d) == 0; }
 inline bool draw(int32_t mesh, const Pose &pose, uint32_t tag = 0) {
   Draw d;
   d.pose = pose;
@@ -53,7 +58,7 @@ inline bool draw(int32_t mesh, const Pose &pose, uint32_t tag = 0) {
 // A triangle in camera space, outside any mesh.
 inline bool face(const Vertex &a, const Vertex &b, const Vertex &c, const Material &m) {
   const Vertex v[3] = {a, b, c};
-  return sys().r3d_face(v, &m) == 0;
+  return sys().r3d->face(v, &m) == 0;
 }
 inline bool triangle(Point a, Point b, Point c, uint16_t rgb565) {
   Material m;
@@ -62,10 +67,10 @@ inline bool triangle(Point a, Point b, Point c, uint16_t rgb565) {
   va.position = a, vb.position = b, vc.position = c;
   return face(va, vb, vc, m);
 }
-inline bool shadow(const Shadow &s) { return sys().r3d_shadow(&s) == 0; }
-inline bool effect(int effect, uint32_t strength) { return sys().r3d_effect(effect, strength) == 0; }
-inline bool end(int x = 0, int y = 0) { return sys().r3d_end(x, y) == 0; }
-inline uint32_t pick(int x, int y) { return sys().r3d_pick(x, y); }
+inline bool shadow(const Shadow &s) { return sys().r3d->shadow(&s) == 0; }
+inline bool effect(int effect, uint32_t strength) { return sys().r3d->effect(effect, strength) == 0; }
+inline bool end(int x = 0, int y = 0) { return sys().r3d->end(x, y) == 0; }
+inline uint32_t pick(int x, int y) { return sys().r3d->pick(x, y); }
 
 // Animation helpers that run in the game (no driver needed).
 struct Keyframe { uint16_t tick; Pose pose; };

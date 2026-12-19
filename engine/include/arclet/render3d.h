@@ -2,19 +2,19 @@
  *
  * The driver is a separate signed module, installed and updated apart from the
  * OS: a software rasterizer on ESP32 boards, a GPU driver on a board with one.
- * The OS loads it next to a game that lists the "3d" feature. Check
- * caps()->render3d first: 0 means no 3D here, and every r3d_* call then returns
- * ARC_GFX_EUNSUPPORTED (r3d_pick returns 0).
+ * The OS loads it next to a game that lists the r3d interface (ARC_IF_R3D).
+ * A game that lists it as required starts only where a driver fits; one that
+ * lists it as optional gets NULL from query() where none does.
  *
  * Coordinates are signed integer units: +X right, +Y up, +Z forward. Angles are
  * degrees; a pose applies roll, pitch, yaw, then translation, and the camera
  * applies the inverse of its pose. Colours are RGB565. The view is 160 x 120
  * pixels with a 96-pixel focal length; near plane 8, far plane 4096.
  *
- * A frame: r3d_begin, then r3d_draw / r3d_face (opaque faces are drawn at once,
- * translucent ones are kept), r3d_shadow after the opaque geometry, r3d_effect,
- * and r3d_end, which draws the translucent faces back to front, applies the
- * effects and draws the view into the canvas at x, y. 2D drawn after r3d_end
+ * A frame: begin(), then draw() / face() (opaque faces are drawn at once,
+ * translucent ones are kept), shadow() after the opaque geometry, effect(),
+ * and end(), which draws the translucent faces back to front, applies the
+ * effects and draws the view into the canvas at x, y. 2D drawn after end()
  * (a HUD) lands on top. All calls on the game task.
  */
 #ifndef ARCLET_RENDER3D_H
@@ -34,7 +34,7 @@ extern "C" {
 #define ARC_R3D_WIDTH 160
 #define ARC_R3D_HEIGHT 120
 #define ARC_R3D_HANDLES 128 /* textures and meshes registered at once */
-#define ARC_R3D_DRAWS 128   /* r3d_draw calls in one frame */
+#define ARC_R3D_DRAWS 128   /* draw() calls in one frame */
 
 typedef struct ArcPoint3 { int16_t x, y, z; } ArcPoint3;
 typedef struct ArcPose3 {
@@ -48,7 +48,7 @@ typedef struct ArcVertex3 {
 } ArcVertex3;
 
 /* A texture: w x h RGB565 pixels, row by row. The pixels are read while the
-   texture is registered: call r3d_touch after changing them. */
+   texture is registered: call touch() after changing them. */
 enum { ARC_TEX3_BILINEAR = 1, ARC_TEX3_CLAMP = 2, ARC_TEX3_COLOR_KEY = 4 }; /* a colour key needs nearest */
 typedef struct ArcTexture3 {
   const uint16_t *pixels;
@@ -71,11 +71,11 @@ typedef struct ArcMaterial3 {
   uint8_t gloss ARC_R3D_DEFAULT(0);
   uint8_t reserved ARC_R3D_DEFAULT(0);
   int16_t depth_bias ARC_R3D_DEFAULT(0);  /* negative = closer */
-  int32_t texture ARC_R3D_DEFAULT(0);     /* r3d_texture handle, 0 = none */
+  int32_t texture ARC_R3D_DEFAULT(0);     /* texture() handle, 0 = none */
 } ArcMaterial3;
 
 typedef struct ArcFace3 { uint16_t a, b, c, material; } ArcFace3;
-/* A mesh. Its arrays are read while it is registered: call r3d_touch after
+/* A mesh. Its arrays are read while it is registered: call touch() after
    changing them (skinned vertices, for example). */
 typedef struct ArcMesh3 {
   const ArcVertex3 *vertices;
@@ -91,7 +91,7 @@ typedef struct ArcLight3 {
   uint8_t ambient ARC_R3D_DEFAULT(64);
 } ArcLight3;
 
-/* ARC_VIEW3_SEE_THROUGH: where no geometry was drawn, r3d_end leaves the canvas
+/* ARC_VIEW3_SEE_THROUGH: where no geometry was drawn, end() leaves the canvas
    as it is, so a sky or a picture drawn there in 2D stays behind the 3D view.
    Translucent faces over such places blend with `clear`. */
 enum { ARC_VIEW3_WIREFRAME = 1, ARC_VIEW3_SEE_THROUGH = 2 };
@@ -106,12 +106,12 @@ typedef struct ArcView3 {
 enum { ARC_DRAW3_NO_SHADOW = 1 };
 typedef struct ArcDraw3 {
   ArcPose3 pose ARC_R3D_DEFAULT({});
-  const ArcMaterial3 *material ARC_R3D_DEFAULT(NULL); /* for every face, or NULL; read until r3d_end */
-  const ArcVertex3 *morph ARC_R3D_DEFAULT(NULL);      /* target per vertex, or NULL; read until r3d_end */
+  const ArcMaterial3 *material ARC_R3D_DEFAULT(NULL); /* for every face, or NULL; read until end() */
+  const ArcVertex3 *morph ARC_R3D_DEFAULT(NULL);      /* target per vertex, or NULL; read until end() */
   uint8_t morph_weight ARC_R3D_DEFAULT(0);            /* 0..255 */
   uint8_t flags ARC_R3D_DEFAULT(0);                   /* ARC_DRAW3_* */
   uint16_t reserved ARC_R3D_DEFAULT(0);
-  uint32_t tag ARC_R3D_DEFAULT(0);                    /* what r3d_pick answers, 0 = none */
+  uint32_t tag ARC_R3D_DEFAULT(0);                    /* what pick() answers, 0 = none */
 } ArcDraw3;
 
 /* Shadows from the frame's draws. MAP: a shadow map over a bounded volume that
@@ -132,8 +132,8 @@ typedef struct ArcShadow3 {
   uint16_t color ARC_R3D_DEFAULT(0);         /* PLANE */
 } ArcShadow3;
 
-/* Effects on the view by name, applied at r3d_end in the order asked; strength
-   0 skips one. caps()->effects3d has bit (1 << ARC_FX3_*) for each the driver draws. */
+/* Effects on the view by name, applied at end() in the order asked; strength
+   0 skips one. ArcR3dInfo.effects has bit (1 << ARC_FX3_*) for each the driver draws. */
 enum {
   ARC_FX3_CEL = 1,       /* fewer colour levels */
   ARC_FX3_CHROMATIC = 2, /* colour fringes */
@@ -147,13 +147,13 @@ enum {
    A driver is a package of kind "driver" whose entry is
    `const ArcRender3d *arc_driver_main(const ArcDriverHost *host)`. The OS calls
    it once after loading; it keeps host and returns its table, nothing else.
-   The table's functions run on the game task inside the r3d_* calls, with the
-   same arguments and results. They allocate through host->sys->memory_* (the
-   game's budget) and draw through host->sys. close() runs when the game exits. */
-struct SystemApi;
+   The table's functions run on the game task inside the ArcR3dApi calls, with
+   the same arguments and results. They query the memory interface (the game's
+   budget) and the gfx interface from host->host. close() runs when the game exits. */
+struct ArcHost;
 typedef struct ArcDriverHost {
   uint16_t size, version; /* sizeof(ArcDriverHost), ARC_R3D_VERSION */
-  const struct SystemApi *sys;
+  const struct ArcHost *host;
 } ArcDriverHost;
 
 typedef struct ArcRender3d {

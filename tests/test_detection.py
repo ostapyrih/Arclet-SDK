@@ -26,16 +26,17 @@ class DetectionTest(unittest.TestCase):
         meta = {"server": "server/main.cpp", "sessions": {
             "max_players": 8, "player_create": True, "relay": False, "wasm": True,
         }}
-        _, policy, _ = _manifest("example", meta, 0)
+        _, policy, _ = _manifest("example", meta, 0, None, False)
         self.assertEqual(policy, 0x53010805)
         for value in (False, True):
-            with self.assertRaisesRegex(SystemExit, "invalid sessions policy"):
-                _manifest("example", {**meta, "sessions": {**meta["sessions"], "save": value}}, 0)
+            with self.assertRaisesRegex(ValueError, "invalid sessions policy"):
+                _manifest("example", {**meta, "sessions": {**meta["sessions"], "save": value}}, 0, None, False)
     def test_only_known_text_markers_can_contribute(self):
         names = ["audio", "rumble", "buttons_65535", "dynamic", "net", "sd", "world",
                  "sessions", "local", "match", "networkStatus", "achievement", "services"]
         usage = linked_usage([("__arclet_v1_" + tag + "_1", 0, 3) for tag in names], 3)
         self.assertEqual(usage[1], 65535)
+        self.assertEqual(usage[0], {"dynamic", "sessions", "local", "match", "networkStatus", "achievement", "services"})
         self.assertEqual(linked_usage([("__arclet_v1_audio_3", 0, 4), ("__arclet_v1_buttons_99999_2", 0, 3),
                                        ("__arclet_v1_audio_bad", 0, 3), ("snd_note", 0, 3)], 3), (set(), 0))
         meta = {"requires": {"buttons": ["a"], "features": ["audio"]}, "uses": {"axes": 2}}
@@ -44,24 +45,27 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(meta, original)
         self.assertEqual(result["requires"], meta["requires"])
         self.assertEqual(result["uses"]["axes"], 2)
-        self.assertEqual(set(result["uses"]["features"]), {"audio", "rumble"})
-        self.assertEqual(set(result["uses"]["buttons"]), set(arclet_compat.BUTTONS))
-        self.assertNotIn("net", result)
+        # Linked reads add the buttons outside the core actions, never an interface.
+        self.assertEqual(set(result["uses"]["buttons"]), set(arclet_compat.BUTTONS) - {"up", "down", "left", "right", "a", "b"})
+        self.assertNotIn("features", result["uses"])
+        manifest, _, _ = _manifest("check", result, 0, None, False)
+        info = arclet_compat.parse_manifest(manifest)
         output = io.StringIO()
         with redirect_stdout(output):
-            report(result, {"esp32": usage}, result, "RAM", None)
-        for text in ("Dynamic button mask", "check", "no permissions inferred", "requires: game.json", "ram: default"):
+            report(result, {"esp32": usage}, {**info, "abi": (1, 0), "arch": ["esp32"], "wasm": False}, "RAM", None)
+        for text in ("Dynamic button mask", "local, match, sessions", "Interfaces required", "Input required"):
             self.assertIn(text, output.getvalue())
 
     def test_default_and_explicit_declarations_survive(self):
         for meta in ({}, {"type": "arduboy"}, {"uses": {"buttons": ["x"], "features": ["net"]},
                                              "net": {"hosts": ["example.org"]}, "ram": 100, "ram_wanted": 200}):
-            self.assertEqual(_manifest("check", meta, 0), _manifest("check", with_usage(meta, {}), 0))
+            self.assertEqual(_manifest("check", meta, 0, None, False),
+                             _manifest("check", with_usage(meta, {}), 0, None, False))
         with self.assertRaisesRegex(ValueError, "uses.buttons"):
             with_usage({"uses": {"buttons": "a"}}, {})
-        with self.assertRaisesRegex(SystemExit, "net"):
+        with self.assertRaisesRegex(ValueError, "net"):
             _manifest("check", with_usage({"net": {"hosts": ["example.org"]}},
-                                         {"esp32": ({"networkStatus"}, 0)}), 0)
+                                         {"esp32": ({"networkStatus"}, 0)}), 0, None, False)
 
     def test_exports_are_advisory_function_names_not_string_matches(self):
         magic = b"\0asm\1\0\0\0"
@@ -98,7 +102,7 @@ void unreachable() { if (arc::pressed(ARC_BTN_Y)) arc::rumble(10); }
         (project / "probe.cpp").write_text("""
 #include <arclet/arclet.h>
 volatile uint16_t dyn = ARC_BTN_B;
-extern "C" int game_main(const SystemApi *) {
+extern "C" int game_main(const ArcSys *) {
   if (false) arc::rumble(1);
   if (arc::held(ARC_BTN_A | ARC_BTN_X)) arc::note(0, 0, 440, 2, 20);
   if (arc::released(ARC_BTN_R3)) return arc::networkStatus();
@@ -113,20 +117,19 @@ extern "C" int game_main(const SystemApi *) {
         self.assertEqual(manifest.read_text(), json.dumps(meta))
         for suffix, targets in (("", ["esp32", "esp32s3"]), (".esp32", ["esp32"]), (".esp32s3", ["esp32s3"])):
             blob = package.with_name("probe" + suffix + ".arc").read_bytes()
-            info = arclet_compat.parse(blob, required=True).compatibility
+            info = arclet_compat.parse(blob, signed=True).info()
             self.assertEqual(info["arch"], targets)
-            self.assertEqual(info["requires"], {"buttons": ["a"], "features": [], "axes": 0})
-            self.assertEqual(info["uses"]["features"], ["audio"])
+            self.assertEqual(info["requires"]["actions"], ["confirm"])
+            self.assertEqual(info["requires"]["buttons"], [])
             self.assertEqual(set(info["uses"]["buttons"]),
                              {"l1", "x", "r3"} | ({"r2"} if "esp32s3" in targets else set()))
             self.assertNotIn(b"__arclet_v1_", blob)
             pub = bytes.fromhex((sdk.home() / "keys/dev.pub").read_text().strip())
             self.assertTrue(ed25519.verify(pub, blob[:-72], blob[-64:]))
-        meta["requires"]["features"] = ["audio"]
+        meta["requires"]["features"] = ["3d"]
         manifest.write_text(json.dumps(meta))
-        updated = arclet_compat.inspect(game.build(), required=True)
-        self.assertEqual(updated["requires"]["features"], ["audio"])
-        self.assertEqual(updated["uses"]["features"], [])
+        updated = arclet_compat.inspect(game.build(), signed=True)
+        self.assertEqual(updated["interfaces"]["r3d"], ((1, 0), True))
 
     def test_bss_follows_the_data_segment(self):
         # Zeroed arrays only: .data is empty. Then data plus a strictly aligned array.
@@ -137,7 +140,7 @@ extern "C" int game_main(const SystemApi *) {
             (project / "main.cpp").write_text(f"""
 #include <arclet/system_api.h>
 {source}
-extern "C" int game_main(const SystemApi *s) {{ return ++box[s->millis() & 7]{" + seed" if name == "aligned" else ""}; }}
+extern "C" int game_main(const ArcSys *s) {{ return ++box[s->core->millis() & 7]{" + seed" if name == "aligned" else ""}; }}
 """)
             blob = sdk.Project.open(project).build().read_bytes()
             segments, count = struct.unpack_from("<II", blob, 16)
@@ -156,25 +159,6 @@ extern "C" int game_main(const SystemApi *s) {{ return ++box[s->millis() & 7]{" 
     def test_real_wasm_and_policies(self):
         for example, expected in (("session-lab", "sessions"),):
             game = sdk.Project.open(ROOT / "sdk/examples" / example)
-            info = arclet_compat.inspect(game.build(output=self.root / example), required=True)
+            info = arclet_compat.inspect(game.build(output=self.root / example), signed=True)
             self.assertTrue(info["wasm"])
-            self.assertIn(expected, info["requires"]["features"])
-            self.assertIn("server", info["uses"]["features"])
-
-class ManagedSessionFirmwareFloor(unittest.TestCase):
-    def test_exact_firmware_floor_only_for_linked_calls(self):
-        from detection import linked_session_control
-        from compatibility import resolve
-        sdk = json.loads((ROOT / "sdk.json").read_bytes())["version"]
-        value = {"sdk": sdk, "sessions":{"max_players": 2}}
-        for marker in ("matchmaking", "runtime_instances"):
-            usage=linked_usage([("__arclet_v1_"+marker+"_1",0,3)],3)
-            flag=linked_session_control({"esp32":usage})
-            self.assertTrue(flag)
-            minimum=resolve(ROOT,value,(0,3),["esp32"],managed_sessions=flag)
-            self.assertEqual(minimum[1:],((0,1,54),(0,1,54)))
-            with self.assertRaisesRegex(ValueError,"below the verified OS floor"):
-                resolve(ROOT,{**value,"min_system":"0.1.53"},(0,3),["esp32"],managed_sessions=flag)
-            with self.assertRaisesRegex(ValueError,"require a sessions policy"):
-                resolve(ROOT,{"sdk":sdk},(0,3),["esp32"],managed_sessions=flag)
-        self.assertFalse(linked_session_control({"esp32":linked_usage([("__arclet_v1_sessions_1",0,3)],3)}))
+            self.assertEqual(info["interfaces"]["online"], ((1, 0), True))

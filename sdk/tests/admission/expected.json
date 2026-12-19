@@ -1,0 +1,121 @@
+{
+ "plain": {
+  "mono-esp32": "fits",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "color-only": {
+  "mono-esp32": "panel",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "big-canvas": {
+  "mono-esp32": "panel",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-x": {
+  "mono-esp32": "input",
+  "color-s3": "fits",
+  "touch-portrait": "input",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-sticks": {
+  "mono-esp32": "input",
+  "color-s3": "fits",
+  "touch-portrait": "input",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-pointer": {
+  "mono-esp32": "input",
+  "color-s3": "input",
+  "touch-portrait": "fits",
+  "color-s3-newer": "input",
+  "riscv": "isa"
+ },
+ "confirm-only": {
+  "mono-esp32": "fits",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-sd": {
+  "mono-esp32": "hardware",
+  "color-s3": "fits",
+  "touch-portrait": "hardware",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-3d": {
+  "mono-esp32": "interface",
+  "color-s3": "fits",
+  "touch-portrait": "interface",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "optional-3d": {
+  "mono-esp32": "fits",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-files": {
+  "mono-esp32": "fits",
+  "color-s3": "fits",
+  "touch-portrait": "fits",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "needs-gfx-1.2": {
+  "mono-esp32": "os",
+  "color-s3": "os",
+  "touch-portrait": "os",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "min-os-0.3": {
+  "mono-esp32": "os",
+  "color-s3": "os",
+  "touch-portrait": "os",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "esp32-only": {
+  "mono-esp32": "fits",
+  "color-s3": "isa",
+  "touch-portrait": "isa",
+  "color-s3-newer": "isa",
+  "riscv": "isa"
+ },
+ "abi-1.1": {
+  "mono-esp32": "abi_minor",
+  "color-s3": "abi_minor",
+  "touch-portrait": "abi_minor",
+  "color-s3-newer": "fits",
+  "riscv": "isa"
+ },
+ "abi-2.0": {
+  "mono-esp32": "abi",
+  "color-s3": "abi",
+  "touch-portrait": "abi",
+  "color-s3-newer": "abi",
+  "riscv": "abi"
+ },
+ "prerelease": {
+  "mono-esp32": "format",
+  "color-s3": "format",
+  "touch-portrait": "format",
+  "color-s3-newer": "format",
+  "riscv": "format"
+ }
+}

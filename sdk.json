@@ -1,5 +1,5 @@
 {
-  "version": "0.1.12",
+  "version": "0.2.0",
   "format": 1,
   "native_stack_bytes": 8192,
   "upstream": "ostapyrih/Arclet@de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29"

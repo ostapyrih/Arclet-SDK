@@ -1,9 +1,10 @@
 // Arclet replacement for Arduboy2Core.h: same public API as upstream 6.0,
-// backed by SystemApi instead of ATmega32U4 registers.
+// backed by ArcSys instead of ATmega32U4 registers.
 #ifndef ARDUBOY2_CORE_H
 #define ARDUBOY2_CORE_H
 
 #include <Arduino.h>
+#include <arclet/arclet.h>
 #include <avr/power.h>
 #include <avr/sleep.h>
 
@@ -84,7 +85,7 @@ class Arduboy2Core : public Arduboy2NoUSB {
   static void safeMode() {}
   static unsigned long generateRandomSeed();
   static void delayShort(uint16_t ms) { delay(ms); }
-  static void exitToBootloader() { arc_sys->exit_to_launcher(); }
+  static void exitToBootloader() { arc_sys->core->exit_to_launcher(); }
 
  protected:
   static void setCPUSpeed8MHz() {}

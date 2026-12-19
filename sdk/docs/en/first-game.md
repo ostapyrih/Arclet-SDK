@@ -15,9 +15,9 @@ The template already draws a sprite, reads buttons, plays a sound and music, and
 #include <arclet/arclet.h>
 #include "assets.h"
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16) != 0) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   arc::frameRate(30);
   while (arc::running()) {      // false once the player pressed HOME
     arc::nextFrame();           // waits for the next frame, updates the buttons
@@ -30,7 +30,7 @@ extern "C" int game_main(const SystemApi *sys) {
 }
 ```
 
-- `gfx_begin` creates the canvas: `ARC_GFX_COLOR16` (160×120, 16 colours), `ARC_GFX_COLOR256` (160×120, 256 colours) or `ARC_GFX_MONO` (128×64). On a colour screen the canvas is scaled by a whole number (160×120 → 320×240). A colour game does not start on a mono screen, so check `display_class()` and pick the mode as the template does. In mono mode colours become grey levels with ordered dithering. Draw important text in colour 0 (black) or 7 (white), because mid colours dither into a mesh.
+- `arc::openCanvas()` opens the canvas: 128×64 on a mono 128×64 panel, 160×120 in 16 colours on a colour one, scaled by a whole number (160×120 → 320×240) and centred. `game.json` lists the panels the game runs on (`display`); a game that leaves out `mono` does not start on a mono console. For other sizes and 256 colours ask `sys->display->choose()` and `open()` (see the [API](api.md)). On a mono panel colours become grey levels with ordered dithering. Draw important text in colour 0 (black) or 7 (white), because mid colours dither into a mesh.
 - When the player presses HOME, `arc::running()` turns false. Return from `game_main`; the system stops a game that has not returned after 0.5 s. Commit important saves as you play so that a forced exit cannot discard them.
 
 ## 3. Buttons
@@ -39,9 +39,9 @@ extern "C" int game_main(const SystemApi *sys) {
 if (arc::held(ARC_BTN_LEFT)) x--;          // held down
 if (arc::pressed(ARC_BTN_A)) jump();       // just pressed (one frame)
 if (arc::released(ARC_BTN_B)) ...;         // just released
-sys->set_repeat(300, 80);                  // auto-repeat after 300 ms, then every 80 ms
+sys->input->set_repeat(300, 80);                  // auto-repeat after 300 ms, then every 80 ms
 if (arc::repeat(ARC_BTN_DOWN)) menu++;     // pressed or repeated
-uint16_t f = sys->button_frames(ARC_BTN_A); // frames held
+uint16_t f = sys->input->frames(ARC_BTN_A); // frames held
 ```
 
 Buttons: `ARC_BTN_UP DOWN LEFT RIGHT A B`. HOME belongs to the system.
@@ -58,7 +58,7 @@ arc::tilemap(tiles, level1, 0, 0);
 arc::camera(0, 0);                  // HUD without the offset
 ```
 
-Colours are palette indexes. The default 16-colour palette: 0 black, 1 dark blue, 2 purple, 3 dark green, 4 brown, 5 dark grey, 6 light grey, 7 white, 8 red, 9 orange, 10 yellow, 11 green, 12 sky blue, 13 lavender, 14 pink, 15 peach. Set your own with `sys->gfx_palette()`. Swap a colour (an enemy flashing, say) with `sys->gfx_remap(from, to)`.
+Colours are palette indexes. The default 16-colour palette: 0 black, 1 dark blue, 2 purple, 3 dark green, 4 brown, 5 dark grey, 6 light grey, 7 white, 8 red, 9 orange, 10 yellow, 11 green, 12 sky blue, 13 lavender, 14 pink, 15 peach. Set your own with `sys->gfx->palette()`. Swap a colour (an enemy flashing, say) with `sys->gfx_remap(from, to)`.
 
 ## 5. Text and translations
 
@@ -66,7 +66,7 @@ Colours are palette indexes. The default 16-colour palette: 0 black, 1 dark blue
 arc::font(ARC_FONT_MAIN);                                    // 5×7; also SMALL and LARGE
 arc::text("Score: 10", 2, 2, 7);
 arc::text(arc::tr(text, TEXT_TITLE), 80, 4, 7, ARC_ALIGN_CENTER);
-sys->text_box(long_text, 4, 20, 152, 7, ARC_ALIGN_LEFT);    // word wrap
+sys->text->box(long_text, 4, 20, 152, 7, ARC_ALIGN_LEFT);    // word wrap
 ```
 
 Strings come from `strings.json` (see [Assets](assets.md)). `tr` returns the string in the system language, or English when there is no translation.
@@ -75,7 +75,7 @@ Strings come from `strings.json` (see [Assets](assets.md)). `tr` returns the str
 
 ```cpp
 arc::note(0, ARC_WAVE_SQUARE, 660, 10, 60);  // channel 0, square, 660 Hz, volume 10/15, 60 ms
-sys->snd_sample(2, &boom, 12);               // a short sample on channel 2
+sys->audio->sample(2, &boom, 12);               // a short sample on channel 2
 arc::music(theme);                           // a tracker song from the assets
 ```
 
@@ -90,7 +90,7 @@ if (!arc::saveWrite("best", best)) { /* Show a save error. */ }
 ```
 
 The template uses an atomic named save for its high score. In C, use
-`arc_save_write` and `named_save_read` through `SystemApi`.
+`arc_save_write` and `named_save_read` through the `saves` interface.
 
 Named saves have no fixed per-game quota or record count. For large saves, stream chunks instead of holding the whole save in RAM. See [Saves](api.md#saves) for reading, listing, deleting and committing streamed saves.
 

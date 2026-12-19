@@ -81,12 +81,15 @@ int16_t quantize(float v) {
 }  // namespace
 
 bool canvas() {
-  if (sys().display_class() != ARC_DISPLAY_COLOR || sys().gfx_begin(ARC_GFX_COLOR256) != 0) return false;
+  // The 3D view is 160x120; a colour panel shows it at the largest scale that fits.
+  if (monoPanel() || arc_canvas_open(arc_sys, ARC_R3D_WIDTH, ARC_R3D_HEIGHT, ARC_R3D_WIDTH, ARC_R3D_HEIGHT,
+                                     1u << ARC_CANVAS_INDEX8, nullptr) != 0)
+    return false;
   uint16_t palette[256];
   for (int i = 0; i < 256; i++)
     palette[i] = uint16_t(((i >> 5) * 31 / 7 << 11) | (((i >> 2) & 7) * 9 << 5) | ((i & 3) * 31 / 3));
   palette[254] = 0xffff;
-  sys().gfx_palette(0, 256, palette);
+  sys().gfx->palette(0, 256, palette);
   return true;
 }
 

@@ -204,15 +204,13 @@ def main():
     sources += sorted(glob.glob(os.path.join(ROOT, "sdk", "runtime", "*.c*")))
     # A resource file is a byte range; the game defines its block format and index.
     flash = meta.get("flash_xip", False) or "resources" in meta
-    # System packages have a separate privileged release path and never enter
-    # Developer Console. Preserve their legacy format and firmware build flow.
+    # System apps and drivers are built in Arclet OS with its own packer.
     compatibility = meta.get("kind", "game") == "game"
     if compatibility:
         from arcpack import read_abi
         from compatibility import resolve
         try:
-            resolve(ROOT, meta, read_abi(), arches, flash=flash, stream=flash and not meta.get("flash_xip", True),
-                    server=bool(meta.get("server")))
+            resolve(ROOT, meta, read_abi())
         except ValueError as error:
             sys.exit(f"build_game: {error}")
         incs.append("-DARCLET_TRACK_USAGE=1")

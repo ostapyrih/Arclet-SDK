@@ -35,8 +35,8 @@ constexpr unsigned kMaxTranslucent = 4096, kEffects = ARC_R3D_EFFECTS;
 constexpr uint16_t kEffectMask = 1u << ARC_FX3_CEL | 1u << ARC_FX3_CHROMATIC | 1u << ARC_FX3_ANTIALIAS |
                                  1u << ARC_FX3_BLOOM | 1u << ARC_FX3_MOTION;
 
-const ArcDriverHost *host;
-const SystemApi &sys() { return *host->sys; }
+ArcSys bound{};  // the console's interfaces, bound once when the driver starts
+const ArcSys &sys() { return bound; }
 
 // A quarter wave in Q10 keeps trig out of libm and needs just 182 bytes.
 float sine(int angle) {
@@ -169,7 +169,7 @@ Slot *slotOf(int32_t h, uint8_t kind) {
 }
 int32_t store(uint8_t kind, const ArcTexture3 *t, const ArcMesh3 *m) {
   if (!slots) {
-    slots = static_cast<Slot *>(sys().memory_alloc(sizeof(Slot) * ARC_R3D_HANDLES, 0));
+    slots = static_cast<Slot *>(sys().memory->alloc(sizeof(Slot) * ARC_R3D_HANDLES, 0));
     if (!slots) return ARC_GFX_ENOMEM;
     memset(slots, 0, sizeof(Slot) * ARC_R3D_HANDLES);
   }
@@ -367,7 +367,7 @@ bool translucentPass() {
   if (!count) return true;
   if (count > kMaxTranslucent) return false;
   if (count > fr.sortCapacity) {
-    auto *grown = static_cast<TranslucentFace *>(sys().memory_resize(fr.sort, count * sizeof(TranslucentFace), 1));
+    auto *grown = static_cast<TranslucentFace *>(sys().memory->resize(fr.sort, count * sizeof(TranslucentFace), 1));
     if (!grown) return false;
     fr.sort = grown;
     fr.sortCapacity = count;
@@ -453,7 +453,7 @@ int32_t shadowMap(const ArcShadow3 &map) {
   const float length = sun.dot(sun);
   if (n < 16 || n > 128 || !map.half_extent || !map.half_depth || !length) return ARC_GFX_EINVAL;
   if (unsigned(cells) > fr.shadowCells) {
-    auto *grown = static_cast<uint16_t *>(sys().memory_resize(fr.shadowMap, cells * sizeof(uint16_t), 1));
+    auto *grown = static_cast<uint16_t *>(sys().memory->resize(fr.shadowMap, cells * sizeof(uint16_t), 1));
     if (!grown) return ARC_GFX_ENOMEM;
     fr.shadowMap = grown;
     fr.shadowCells = cells;
@@ -608,7 +608,7 @@ bool applyEffect(int e, unsigned strength, bool &motion) {
     return true;
   }
   if (!fr.scratch) {
-    fr.scratch = static_cast<uint16_t *>(sys().memory_alloc(kPixels * sizeof(uint16_t), 1));
+    fr.scratch = static_cast<uint16_t *>(sys().memory->alloc(kPixels * sizeof(uint16_t), 1));
     if (!fr.scratch) return false;
     fr.history = false;
   }
@@ -692,15 +692,15 @@ void close() {
   if (frame) {
     auto *fr = frame;
     frame = nullptr;
-    if (fr->sort) sys().memory_free(fr->sort);
-    if (fr->shadowMap) sys().memory_free(fr->shadowMap);
-    if (fr->scratch) sys().memory_free(fr->scratch);
-    sys().memory_free(fr->depth);
-    sys().gfx_release(fr->surface);
+    if (fr->sort) sys().memory->free(fr->sort);
+    if (fr->shadowMap) sys().memory->free(fr->shadowMap);
+    if (fr->scratch) sys().memory->free(fr->scratch);
+    sys().memory->free(fr->depth);
+    sys().gfx->release(fr->surface);
     fr->~Frame();
-    sys().memory_free(fr);
+    sys().memory->free(fr);
   }
-  if (slots) sys().memory_free(slots);
+  if (slots) sys().memory->free(slots);
   slots = nullptr;
 }
 
@@ -724,17 +724,19 @@ void release(int32_t h) {
 
 int32_t begin(const ArcView3 *view) {
   if (!view) return ARC_GFX_EINVAL;
-  if (sys().display_class() != ARC_DISPLAY_COLOR) return ARC_GFX_EUNSUPPORTED;
+  ArcDisplayInfo display{};
+  sys().display->info(&display);
+  if (display.panel != ARC_PANEL_COLOR) return ARC_GFX_EUNSUPPORTED;
   if (!frame) {
-    void *storage = sys().memory_alloc(sizeof(Frame), 0);
+    void *storage = sys().memory->alloc(sizeof(Frame), 0);
     if (!storage) return ARC_GFX_ENOMEM;
     uint8_t *pixels = nullptr;
     // Keyed: a see-through view leaves the canvas wherever it drew nothing.
-    const int32_t surface = sys().gfx_surface(kWidth, kHeight, ARC_PIXELS_RGB565, 0, &pixels);
-    auto *depth = surface > 0 ? static_cast<uint16_t *>(sys().memory_alloc(kPixels * sizeof(uint16_t), 1)) : nullptr;
+    const int32_t surface = sys().gfx->surface(kWidth, kHeight, ARC_PIXELS_RGB565, 0, &pixels);
+    auto *depth = surface > 0 ? static_cast<uint16_t *>(sys().memory->alloc(kPixels * sizeof(uint16_t), 1)) : nullptr;
     if (!depth) {
-      if (surface > 0) sys().gfx_release(surface);
-      sys().memory_free(storage);
+      if (surface > 0) sys().gfx->release(surface);
+      sys().memory->free(storage);
       return surface == ARC_GFX_EINVAL ? ARC_GFX_EINVAL : ARC_GFX_ENOMEM;
     }
     frame = new (storage) Frame(reinterpret_cast<uint16_t *>(pixels), depth, surface);
@@ -806,10 +808,10 @@ int32_t end(int x, int y) {
   fr.ended = true;
   fr.endX = x;
   fr.endY = y;
-  sys().gfx_touch(fr.surface);
-  sys().gfx_camera(0, 0);
-  sys().gfx_clip(0, 0, 0, 0);
-  sys().gfx_draw(fr.surface, 0, x, y, 0);
+  sys().gfx->touch(fr.surface);
+  sys().gfx->camera(0, 0);
+  sys().gfx->clip(0, 0, 0, 0);
+  sys().gfx->draw(fr.surface, 0, x, y, 0);
   return result;
 }
 
@@ -827,8 +829,11 @@ constexpr ArcRender3d kTable = {sizeof(ArcRender3d), ARC_R3D_VERSION, kEffectMas
 }  // namespace soft3d
 
 extern "C" const ArcRender3d *arc_driver_main(const ArcDriverHost *host) {
-  if (!host || host->size < sizeof(ArcDriverHost) || host->version != ARC_R3D_VERSION || !host->sys) return nullptr;
-  soft3d::host = host;
+  if (!host || host->size < sizeof(ArcDriverHost) || host->version != ARC_R3D_VERSION || !host->host ||
+      host->host->abi_major != ARC_ABI_MAJOR)
+    return nullptr;
+  arc_sys_bind(host->host, &soft3d::bound);
+  if (!soft3d::bound.core || !soft3d::bound.display || !soft3d::bound.gfx || !soft3d::bound.memory) return nullptr;
   soft3d::frame = nullptr;
   soft3d::slots = nullptr;
   return &soft3d::kTable;

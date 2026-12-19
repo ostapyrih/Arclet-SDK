@@ -1,17 +1,17 @@
-// Arduino core functions for modules, on top of SystemApi.
+// Arduino core functions for modules, on top of ArcSys.
 #include <Arduino.h>
 #include <EEPROM.h>
 
 extern "C" {
 
-unsigned long millis(void) { return arc_sys->millis(); }
-unsigned long micros(void) { return arc_sys->micros(); }
-void delay(unsigned long ms) { arc_sys->delay_ms(ms); }
+unsigned long millis(void) { return arc_sys->core->millis(); }
+unsigned long micros(void) { return arc_sys->core->micros(); }
+void delay(unsigned long ms) { arc_sys->core->delay_ms(ms); }
 void delayMicroseconds(unsigned int us) {
-  const uint32_t start = arc_sys->micros();
-  while (arc_sys->micros() - start < us) {}
+  const uint32_t start = arc_sys->core->micros();
+  while (arc_sys->core->micros() - start < us) {}
 }
-void yield(void) { arc_sys->delay_ms(0); }
+void yield(void) { arc_sys->core->delay_ms(0); }
 }
 
 EEPROMClass EEPROM;
@@ -20,7 +20,7 @@ void EEPROMClass::load() {
   if (loaded_) return;
   loaded_ = true;
   memset(data_, 0xFF, sizeof(data_));  // erased EEPROM reads 0xFF
-  arc_sys->named_save_read("#E", 0, data_, sizeof(data_));
+  arc_sys->saves->read("#E", 0, data_, sizeof(data_));
 }
 
 void EEPROMClass::store() { arc_save_write(arc_sys, "#E", data_, sizeof(data_)); }

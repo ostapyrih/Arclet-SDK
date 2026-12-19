@@ -1,5 +1,6 @@
 #include <arclet/game_ui.h>
 #include <cassert>
+#include "fake_sys.h"
 #include <initializer_list>
 
 using namespace arc::game_ui;
@@ -22,26 +23,26 @@ int sprite_x,sprite_y,label_x,label_y;
 Rect sprite_clip,label_clip;
 const ArcSprite *last_sprite;
 bool is_mono;
-SystemApi api() {
-  SystemApi s{};
-  s.gfx_width=[] { return is_mono ? 128 : 160; };
-  s.gfx_height=[] { return is_mono ? 64 : 120; };
-  s.display_class=[] { return uint32_t(is_mono ? ARC_DISPLAY_MONO : ARC_DISPLAY_COLOR); };
-  s.gfx_camera=camera;
-  s.gfx_clip=screen_clip;
-  s.text_font=font;
-  s.gfx_image=image_of;
-  s.text_draw=[](const char*,int x,int y,uint32_t,uint32_t) {
+const ArcSys &api() {
+  static FakeSys s;
+  s.gfx.width =[] { return is_mono ? 128 : 160; };
+  s.gfx.height =[] { return is_mono ? 64 : 120; };
+  s.display.info=[](ArcDisplayInfo *d) { *d={}; d->panel=is_mono ? ARC_PANEL_MONO : ARC_PANEL_COLOR; };
+  s.gfx.camera =camera;
+  s.gfx.clip =screen_clip;
+  s.text.use =font;
+  s.gfx.image =image_of;
+  s.text.draw =[](const char*,int x,int y,uint32_t,uint32_t) {
     ++labels; label_x=x; label_y=y; label_clip=clip_rect; return 6;
   };
-  s.gfx_draw=[](int32_t image,uint32_t frame,int x,int y,uint32_t flags) {
+  s.gfx.draw =[](int32_t image,uint32_t frame,int x,int y,uint32_t flags) {
     assert(image>0 && frame==0 && flags==0 && cam_x==0 && cam_y==0);
     last_sprite=registered[image-1]; ++sprites; sprite_x=x; sprite_y=y; sprite_clip=clip_rect;
   };
-  s.gfx_fill_rect=paint;
-  s.gfx_rect=paint;
-  s.gfx_pixel=[](int x,int y,uint32_t) { assert(x>=0 && y>=0 && x<128 && y<64); };
-  return s;
+  s.gfx.fill_rect =paint;
+  s.gfx.rect =paint;
+  s.gfx.pixel =[](int x,int y,uint32_t) { assert(x>=0 && y>=0 && x<128 && y<64); };
+  return s.sys;
 }
 Input edge(uint32_t k) { return {k,k,0}; }
 Input repeat(uint32_t k) { return {k,0,k}; }
@@ -88,7 +89,7 @@ int main() {
   assert(!steps.update(repeat(ARC_BTN_RIGHT)) && steps.value==2);
   assert(!steps.update(edge(ARC_BTN_LEFT),false) && steps.value==2);
 
-  const SystemApi s=api();
+  const ArcSys &s=api();
   const uint8_t px[]={0};
   const ArcSprite mono={8,6,4,15,1,px}, color={12,10,4,15,1,px};
   const Image image{&color,&mono};

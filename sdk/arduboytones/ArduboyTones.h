@@ -1,6 +1,6 @@
 // ArduboyTones-compatible API for Arclet (own implementation, same interface as
 // https://github.com/MLXXXp/ArduboyTones so sketches build unchanged).
-// The system plays the tones (SystemApi tone/tone_sequence); there is one
+// The system plays the tones (ArcSys tone/tone_sequence); there is one
 // voice, so the high-volume flag and volumeMode() have no audible effect.
 // Durations are passed on as milliseconds (the original counts 1/1024 s: ~2%).
 #pragma once

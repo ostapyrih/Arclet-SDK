@@ -1,40 +1,68 @@
 {
-  "schema": 1,
-  "abi": "0.3",
-  "verified_release": {
-    "release": "0.1.54",
-    "source": "55b51ba4009d42a7ceb092640065d6c207582617",
-    "surface": {
-      "engine/include/arclet/arc_format.h": "dd069686a1a9b528d5b0ec26b8ca08b8ccde611d0794082d70a4faf677fbdba6",
-      "engine/include/arclet/local.h": "d96b28f0333822a47e0f9d01228ee6cf3df0f93b1af94be0412e8c1dc0c989c4",
-      "engine/include/arclet/memory.h": "f75966d0349675feb07d70df431a021e5c57d4b3f7634ca4d5904b4c2ebf11ca",
-      "engine/include/arclet/system_api.h": "b10fb07f1386cb447f187fce09891fa9cd4b25ccd192cd2652d0dfefcba059d1",
-      "engine/include/arclet/database_abi.h": "c146a967c14f52bee4ea01dd45cf356904a06f43c26d029bf43f9d8c8ecf9198",
-      "engine/include/arclet/render3d.h": "839431e7153fae5bff3c13dc230a0beec112be302994bfc57030828d2ea54421"
-    }
+  "schema": 2,
+  "abi": "1.0",
+  "base": "0.2.0",
+  "note": "First Arclet OS of each interface version. Add a row when an OS adds a minor; update surface with the headers.",
+  "surface": {
+    "engine/include/arclet/abi.h": "761729994afb43b1883cba54316f223480af2534ba549502a11a33a1564b6b57",
+    "engine/include/arclet/arc_format.h": "b16c91f79e486124cfaff506f972e4241a5d8bc8b33be515b2fad2f74a9bdb11",
+    "engine/include/arclet/system_api.h": "e68abb72590369c13a0bd6117ed7eda95ce9de097b9c1a74833163ba15d7d214",
+    "engine/include/arclet/local.h": "415174f6972c71f419f358fa2ba3614418503b2d089d6064147c07e479d67845",
+    "engine/include/arclet/memory.h": "f75966d0349675feb07d70df431a021e5c57d4b3f7634ca4d5904b4c2ebf11ca",
+    "engine/include/arclet/database_abi.h": "f2c588c5bf78d5c0571b77d72991be2a5cfb9f59f5d8bb9281e1d4d80b73b1fe",
+    "engine/include/arclet/files_abi.h": "fa6d277c4ebeb7971986fc659bd5dcf943bc5d94d6b1ddbe802726d7c964ebda",
+    "engine/include/arclet/queue_wire.h": "c37820407e14833c5f3e81858660a88cffa2cbadc184f103e5c318019e4e6071",
+    "engine/include/arclet/instance_wire.h": "445e024bddf4fa52be2d185b50002bbeb8578a8352bb0fd7f7c1d20390bf158d",
+    "engine/include/arclet/render3d.h": "14db4a066d54e0ee3402b5db2198a854b07b1ef41c537faf8c95a3c50e6a509c"
   },
-  "features": {
-    "format:acl0": "0.1.54",
-    "api:native": "0.1.54",
-    "api:arduboy": "0.1.54",
-    "target:esp32": "0.1.54",
-    "target:esp32s3": "0.1.54",
-    "mode:mono": "0.1.54",
-    "mode:color": "0.1.54",
-    "segment:xip": "0.1.54",
-    "segment:stream": "0.1.54",
-    "segment:wasm": "0.1.54",
-    "feature:audio": "0.1.54",
-    "feature:net": "0.1.54",
-    "feature:sd": "0.1.54",
-    "feature:rumble": "0.1.54",
-    "feature:local": "0.1.54",
-    "feature:match": "0.1.54",
-    "feature:server": "0.1.54",
-    "feature:world": "0.1.54",
-    "feature:sessions": "0.1.54",
-    "feature:cloud-database": "0.1.54",
-    "feature:cloud-files": "0.1.54",
-    "feature:3d": "0.1.54"
+  "interfaces": {
+    "core": {
+      "1.0": "0.2.0"
+    },
+    "display": {
+      "1.0": "0.2.0"
+    },
+    "gfx": {
+      "1.0": "0.2.0"
+    },
+    "text": {
+      "1.0": "0.2.0"
+    },
+    "input": {
+      "1.0": "0.2.0"
+    },
+    "audio": {
+      "1.0": "0.2.0"
+    },
+    "saves": {
+      "1.0": "0.2.0"
+    },
+    "memory": {
+      "1.0": "0.2.0"
+    },
+    "resources": {
+      "1.0": "0.2.0"
+    },
+    "net": {
+      "1.0": "0.2.0"
+    },
+    "local": {
+      "1.0": "0.2.0"
+    },
+    "online": {
+      "1.0": "0.2.0"
+    },
+    "database": {
+      "1.0": "0.2.0"
+    },
+    "files": {
+      "1.0": "0.2.0"
+    },
+    "achievements": {
+      "1.0": "0.2.0"
+    },
+    "r3d": {
+      "1.0": "0.2.0"
+    }
   }
 }

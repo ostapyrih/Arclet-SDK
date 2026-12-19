@@ -84,11 +84,11 @@ struct Round {
 };
 }  // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
-  sys->gfx_palette(0, 16, palette);
-  if (mono) sys->gfx_mono_map(levels);
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
+  sys->gfx->palette(0, 16, palette);
+  if (mono) sys->gfx->mono_map(levels);
   makeMap();
   arc::frameRate(30);
   Round round;
@@ -124,9 +124,9 @@ extern "C" int game_main(const SystemApi *sys) {
       const int x = lights[i][0] * 8, y = lights[i][1] * 8;
       if (collectsAlongPath(previous, p, {x, y, 8, 8})) {
         round.found[i] = true;
-        if (++round.score == 3) sys->log("Firefly Hollow: all lights collected");
+        if (++round.score == 3) sys->core->log("Firefly Hollow: all lights collected");
       } else {
-        actors[actor_count++] = {arc::image(star), 0, x, y - int((sys->frame_count() / 12) & 1), y + 8};
+        actors[actor_count++] = {arc::image(star), 0, x, y - int((sys->core->frame_count() / 12) & 1), y + 8};
       }
     }
     actors[actor_count++] = {arc::image(hero), round.walk.frame, p.x, p.y, p.y + p.h, round.left ? uint32_t(ARC_FLIP_X) : 0};
@@ -139,7 +139,7 @@ extern "C" int game_main(const SystemApi *sys) {
     if (round.score == 3) {
       arc::fillRect(8, h / 2 - 9, w - 16, 18, 0);
       arc::rect(9, h / 2 - 8, w - 18, 16, 7);
-      arc::text(sys->language() == ARC_LANG_UK ? "Готово! A: ще" : "Lit! A: replay",
+      arc::text(sys->core->language() == ARC_LANG_UK ? "Готово! A: ще" : "Lit! A: replay",
                 w / 2, h / 2 - 4, 6, ARC_ALIGN_CENTER);
     }
     arc::endFrame();

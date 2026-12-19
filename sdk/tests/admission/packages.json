@@ -1,0 +1,19 @@
+{
+  "plain": {"meta": {}},
+  "color-only": {"meta": {"display": ["color"]}},
+  "big-canvas": {"meta": {"display": ["color"], "canvas": {"min": [240, 160]}}},
+  "needs-x": {"meta": {"requires": {"buttons": ["core", "x"]}}},
+  "needs-sticks": {"meta": {"requires": {"buttons": ["core"], "axes": 2}}},
+  "needs-pointer": {"meta": {"requires": {"actions": ["confirm"], "pointer": true}}},
+  "confirm-only": {"meta": {"requires": {"actions": ["confirm", "back"]}}},
+  "needs-sd": {"meta": {"requires": {"buttons": ["core"], "features": ["sd"]}}},
+  "needs-3d": {"meta": {"display": ["color"], "requires": {"buttons": ["core"], "features": ["3d"]}}},
+  "optional-3d": {"meta": {"uses": {"features": ["3d"]}}},
+  "needs-files": {"meta": {"requires": {"buttons": ["core"], "features": ["cloud-files"]}}},
+  "needs-gfx-1.2": {"meta": {"interfaces": {"gfx": "1.2"}}},
+  "min-os-0.3": {"meta": {"min_system": "0.3.0"}},
+  "esp32-only": {"meta": {}, "segments": [["esp32", [1, 0]]]},
+  "abi-1.1": {"meta": {}, "segments": [["esp32", [1, 1]], ["esp32s3", [1, 1]]]},
+  "abi-2.0": {"meta": {}, "segments": [["esp32", [2, 0]], ["esp32s3", [2, 0]]]},
+  "prerelease": {"meta": {}, "format": 0}
+}

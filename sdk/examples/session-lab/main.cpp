@@ -1,8 +1,8 @@
 #include <arclet/services.h>
 #include <arclet/world.h>
 #include <stdio.h>
-extern "C" int game_main(const SystemApi *sys) {
-  if (sys->gfx_begin(sys->display_class()==ARC_DISPLAY_MONO?ARC_GFX_MONO:ARC_GFX_COLOR16)) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  if (arc::openCanvas() != 0) return -1;
   arc::frameRate(30);
   arc::font(ARC_FONT_SMALL);
   arc::Services sessions;
@@ -36,7 +36,7 @@ extern "C" int game_main(const SystemApi *sys) {
         else strcpy(text,"Sign in online");
       } else if (arc::pressed(ARC_BTN_B) && sessions.find("count",ARC_SESSION_WASM)) step=Finding;
     } else if (step==Playing) {
-      game.poll(sys->millis());
+      game.poll(sys->core->millis());
       arc::text(code,2,2,7);
       snprintf(text,sizeof text,"Total %u",game.state);
       arc::text(game.lost()?"Disconnected":text,2,20,7);

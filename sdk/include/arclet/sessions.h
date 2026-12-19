@@ -21,14 +21,14 @@ protected:
   bool begin(int action, const char *code, const SessionOptions &opt,
              const char *nick="", uint32_t cursor=0) {
     ARCLET_MARK_USE(sessions);
-    if (pending || !(sys().caps()->flags & ARC_CAP_SESSIONS)) return false;
+    if (pending || !sys().online) return false;
     ArcSessionRequest r{}; // Includes zeroed reserved bytes for the wire layout.
     r.action=action; r.cursor=cursor; r.limit=opt.maxPlayers; r.mode=opt.mode;
     r.flags=opt.isPublic | (opt.allowLateJoin<<1);
     if (!copy(r.code,code)||!copy(r.tag,opt.tag)||!copy(r.nick,nick)) return false;
     ArcLocal msg{};
     memcpy(msg.data,&r,sizeof r);
-    pending=sys().local(ARC_SESSION_BEGIN,0,&msg)==0;
+    pending=sys().online->begin(msg.data, ARC_LOCAL_MAX)==0;
     return pending;
   }
  public:
@@ -48,7 +48,7 @@ protected:
   int poll() {
     if (!pending) return -1;
     ArcLocal msg{};
-    int status=sys().local(ARC_SESSION_RESULT,0,&msg);
+    int status=sys().online->result(msg.data, ARC_LOCAL_MAX);
     if (status) {
       pending=false;
       memcpy(&result,msg.data,sizeof result);
