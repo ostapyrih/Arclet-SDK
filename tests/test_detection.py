@@ -171,10 +171,10 @@ class ManagedSessionFirmwareFloor(unittest.TestCase):
             usage=linked_usage([("__arclet_v1_"+marker+"_1",0,3)],3)
             flag=linked_session_control({"esp32":usage})
             self.assertTrue(flag)
-            minimum=resolve(ROOT,value,(0,2),["esp32"],managed_sessions=flag)
-            self.assertEqual(minimum[1:],((0,1,52),(0,1,52)))
+            minimum=resolve(ROOT,value,(0,3),["esp32"],managed_sessions=flag)
+            self.assertEqual(minimum[1:],((0,1,54),(0,1,54)))
             with self.assertRaisesRegex(ValueError,"below the verified OS floor"):
-                resolve(ROOT,{**value,"min_system":"0.1.51"},(0,2),["esp32"],managed_sessions=flag)
+                resolve(ROOT,{**value,"min_system":"0.1.53"},(0,3),["esp32"],managed_sessions=flag)
             with self.assertRaisesRegex(ValueError,"require a sessions policy"):
-                resolve(ROOT,{"sdk":sdk},(0,2),["esp32"],managed_sessions=flag)
+                resolve(ROOT,{"sdk":sdk},(0,3),["esp32"],managed_sessions=flag)
         self.assertFalse(linked_session_control({"esp32":linked_usage([("__arclet_v1_sessions_1",0,3)],3)}))

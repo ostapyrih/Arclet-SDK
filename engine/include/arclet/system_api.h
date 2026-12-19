@@ -13,13 +13,14 @@
 #include <stdint.h>
 #include <arclet/local.h>
 #include <arclet/memory.h>
+#include <arclet/render3d.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define ARCLET_ABI_MAJOR 0
-#define ARCLET_ABI_MINOR 2 /* pre-release */
+#define ARCLET_ABI_MINOR 3 /* pre-release */
 
 /* Virtual buttons (same bits as the system Input Manager). Which ones exist
    depends on the device and connected gamepads: see caps() */
@@ -71,6 +72,7 @@ enum { ARC_DISPLAY_MONO = 1, ARC_DISPLAY_COLOR = 2 }; /* display_class() */
 #define ARC_FLIP_X 1u
 #define ARC_FLIP_Y 2u
 #define ARC_NO_COLOR 0xFFu /* transparent index / empty tile */
+#define ARC_RGB565_KEY 0xF81Fu /* see-through in a keyed RGB565 surface (magenta) */
 
 /* Image data. Register it with gfx_image() and keep it unchanged until the
    game exits; the backend may copy it into its own memory. */
@@ -184,6 +186,10 @@ typedef struct ArcCaps {
   uint8_t render;          /* ARC_RENDER_*: how this board draws frames */
   uint8_t images;          /* images that can be registered at once */
   uint16_t effects;        /* bit (1 << ARC_FX_*) for each effect this board shows */
+  uint8_t render3d;        /* ARC_R3D_VERSION of the loaded 3D driver; 0 = no 3D (render3d.h) */
+  uint8_t reserved;
+  uint16_t effects3d;      /* bit (1 << ARC_FX3_*) for each 3D effect the driver draws */
+  uint32_t hardware;       /* ARC_HW_* present now (arc_format.h): soldered on or connected */
 } ArcCaps;
 
 /* Online (spec 7.4): only for games that list "net" in game.json (requires or uses),
@@ -282,7 +288,9 @@ typedef struct SystemApi {
   /* A surface: w x h pixels of ARC_PIXELS_* in the game's memory budget, for
      pixels the game computes or reads. *pixels gets the memory (rows of w
      pixels, w*bpp/8 bytes rounded up). Call gfx_touch() after changing it;
-     draws use the contents as they are at gfx_touch(). Returns an image handle. */
+     draws use the contents as they are at gfx_touch(). Returns an image handle.
+     An RGB565 surface with transparent != ARC_NO_COLOR does not draw pixels
+     of the colour ARC_RGB565_KEY. */
   int32_t (*gfx_surface)(uint32_t w, uint32_t h, uint32_t format, uint32_t transparent, uint8_t **pixels);
   void (*gfx_touch)(int32_t image);
   void (*gfx_release)(int32_t image);    /* forget an image; frees a surface's memory */
@@ -297,6 +305,21 @@ typedef struct SystemApi {
   void (*gfx_tag)(uint32_t tag);
   uint32_t (*gfx_pick)(int x, int y);
   void (*gfx_end_frame)(void);           /* show the frame; waits if the display is still busy */
+
+  /* --- 3D (arclet/render3d.h): a driver draws it; check caps()->render3d --- */
+  int32_t (*r3d_texture)(const ArcTexture3 *t); /* register; returns a handle, or ARC_GFX_E* */
+  int32_t (*r3d_mesh)(const ArcMesh3 *m);       /* register; returns a handle, or ARC_GFX_E* */
+  void (*r3d_touch)(int32_t handle);            /* its data changed */
+  void (*r3d_release)(int32_t handle);
+  int32_t (*r3d_begin)(const ArcView3 *view);   /* start a 3D frame; 0 or ARC_GFX_E* */
+  int32_t (*r3d_draw)(int32_t mesh, const ArcDraw3 *d);
+  int32_t (*r3d_face)(const ArcVertex3 *v, const ArcMaterial3 *m); /* one triangle, v[3], camera space */
+  int32_t (*r3d_shadow)(const ArcShadow3 *s);
+  int32_t (*r3d_effect)(uint32_t effect, uint32_t strength); /* ARC_FX3_* at r3d_end */
+  int32_t (*r3d_end)(int x, int y);             /* draw the view into the canvas at x, y */
+  /* The tag of the nearest draw that covers canvas point x, y in the last
+     ended 3D frame, or 0 (nothing tagged there, or something untagged in front). */
+  uint32_t (*r3d_pick)(int x, int y);
 
   /* --- text (UTF-8) --- */
   int32_t (*gfx_font)(const ArcFont *f);  /* register a font; returns its handle */

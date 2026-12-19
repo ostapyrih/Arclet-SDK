@@ -1,7 +1,8 @@
 # AGENTS.md — Arclet SDK
 
 Guidance for coding agents working in this repository: the public game ABI headers, the
-runtime, asset tools, the native compiler driver and packager, game UI helpers and Jet.
+runtime, asset tools, the native compiler driver and packager, game UI helpers and the
+software 3D driver.
 `CLAUDE.md` imports this file.
 
 ## This repository
@@ -9,9 +10,10 @@ runtime, asset tools, the native compiler driver and packager, game UI helpers a
 | Path | What |
 | --- | --- |
 | `engine/include/arclet/` | the ABI contract (`system_api.h` and friends), MIT |
-| `sdk/include/arclet/` | header helpers: `arclet.h`, `arclet_2d.h`, `game_ui.h`, `jet.h`, networking |
+| `sdk/include/arclet/` | header helpers: `arclet.h`, `arclet_2d.h`, `game_ui.h`, `r3d.h`, networking |
 | `sdk/runtime/` | the small runtime linked into each game (`crt`, mini libc, mini printf) |
-| `sdk/jet/` | the Jet 3D rasterizer profile; today it is compiled into each 3D game |
+| `sdk/drivers/` | render3d drivers: `soft3d` (Jet) and the driver start-up code; Arclet builds and signs them |
+| `sdk/r3d/` | game-side 3D helpers (canvas, keyframes, skinning) |
 | `sdk/examples/`, `sdk/docs/en`, `sdk/docs/uk` | examples and guides |
 | `arclet_sdk/` | SDK manager Python API used by CLI and Studio |
 
@@ -31,9 +33,9 @@ Set `ARCLET_TOOLCHAIN` (or have PlatformIO's Xtensa toolchain) for the native bu
   replace a released asset: publish a new version.
 - Arclet OS pins the SDK archive digest in its `toolchain.lock.json`. After an SDK release
   the OS lock is updated in Arclet.
-- Rendering is moving behind firmware backends (PLAN §2.7): new drawing API describes the
-  frame, Jet is planned to move out of games into a software 3D backend, and games will
-  not read the finished frame. Design new helpers with that in mind.
+- Rendering is behind firmware backends (PLAN §2.7): games describe the frame (2D frame API,
+  3D through `SystemApi::r3d_*`) and never read the finished frame or its depth. 3D is a
+  driver module (`ARC_KIND_DRIVER`), loaded next to the game and updated apart from the OS.
 - `arc::game_ui` is for games. The system screens (`arc::ui`) and the System API are not
   in the SDK; they live in Arclet.
 - Keep the English and Ukrainian guides in step.
@@ -47,7 +49,7 @@ repositories under `ostapyrih`:
 | Repository | What it is |
 | --- | --- |
 | [Arclet](https://github.com/ostapyrih/Arclet) | Arclet OS firmware, engine, system apps, first-party games, board support, `PLAN.md` |
-| [Arclet-SDK](https://github.com/ostapyrih/Arclet-SDK) | public game ABI headers, runtime, asset tools, compiler driver, packager, Jet |
+| [Arclet-SDK](https://github.com/ostapyrih/Arclet-SDK) | public game ABI headers, runtime, asset tools, compiler driver, packager, 3D driver |
 | [Arclet-CLI](https://github.com/ostapyrih/Arclet-CLI) | `arclet`: new, build, sim, upload, services; uses the SDK pinned by each game |
 | [Arclet-Studio](https://github.com/ostapyrih/Arclet-Studio) | Studio Core: host simulator, QEMU, USB, profiling |
 | [Arclet-Network](https://github.com/ostapyrih/Arclet-Network) | Go API and React web: Arclet ID, Store web, Developer Console, social, Cloud Data, matches |

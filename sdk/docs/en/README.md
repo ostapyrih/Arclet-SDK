@@ -22,6 +22,7 @@ Install the [CLI, SDK and Xtensa toolchain](../../../README.md) first. Simulatio
 |---|---|
 | [First game](first-game.md) | step by step: template, drawing, input, sound, saves |
 | [2D helpers](2d.md) | sprite animation, tile collision and camera follow |
+| [3D](3d.md) | meshes, textures, shadows and effects through the console's 3D driver |
 | [Game UI and images](game-ui.md) | menus, HUD, confirmations, inventory, palette-ready PNG |
 | [API reference](api.md) | every `SystemApi` function and the `arc::` wrappers |
 | [Assets](assets.md) | PNG → sprites, tilemaps, palette; fonts; music; translations |

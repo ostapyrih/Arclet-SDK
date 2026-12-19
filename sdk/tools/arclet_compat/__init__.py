@@ -17,8 +17,8 @@ ACMP_SIZE = ACMP_FIELDS.size + 32
 SCHEMA = 1
 BUTTONS = dict(zip(("up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2",
                     "start", "select", "l3", "r3"), (1 << n for n in range(16))))
-FEATURES = dict(zip(("audio", "net", "sd", "rumble", "local", "match", "server", "world", "sessions", "cloud-database", "cloud-files"),
-                    (1 << n for n in range(11))))
+FEATURES = dict(zip(("audio", "net", "sd", "rumble", "local", "match", "server", "world", "sessions", "cloud-database", "cloud-files", "3d"),
+                    (1 << n for n in range(12))))
 ARCH = {1: "esp32", 2: "esp32s3", 3: "riscv32", 128: "wasm"}
 SEMVER = re.compile(r"(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\Z")
 

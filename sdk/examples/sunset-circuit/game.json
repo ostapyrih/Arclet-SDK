@@ -1,0 +1,17 @@
+{
+  "sdk": "0.1.11",
+  "id": "sunset-circuit",
+  "name": {"en": "Sunset Circuit", "uk": "Вечірнє кільце"},
+  "description": {
+    "en": "A low-poly 3D driving demo. Steer left/right, accelerate with A, brake with B.",
+    "uk": "Демо 3D-гонки. Керуй ліворуч і праворуч, газуй кнопкою A, гальмуй кнопкою B."
+  },
+  "version": "0.2.0",
+  "type": "native",
+  "author": "Arclet",
+  "license": "MIT",
+  "genre": "demo",
+  "display": ["color"],
+  "requires": {"buttons": ["left", "right", "a", "b"], "features": ["3d"]},
+  "ram": 118784
+}

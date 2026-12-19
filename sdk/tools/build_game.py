@@ -130,17 +130,19 @@ def achievement_header(meta, obj_dir):
         print("}", file=header)
 
 
-def add_jet(meta, incs, sources):
-    """Use exactly the same optional Jet profile in Studio and signed games."""
-    if meta.get("jet", False) is False:
-        return
-    if meta["jet"] is not True or meta.get("type", "native") != "native":
-        raise ValueError("jet requires a native game and a boolean flag")
-    profile = os.path.join(ROOT, "sdk", "jet")
-    incs.insert(0, "-I" + profile)
-    jet = os.path.join(ROOT, "third_party", "jet", "src")
-    sources += [os.path.join(jet, name) for name in ("Material.cpp", "Renderer.cpp", "Texture.cpp", "TrigLUT.cpp")]
-    sources += [os.path.join(profile, name) for name in ("jet.cpp", "extras.cpp")]
+def uses_3d(meta):
+    """Games that list the "3d" feature draw through the console's render3d driver."""
+    features = meta.get("requires", {}).get("features", []) + meta.get("uses", {}).get("features", [])
+    return "3d" in features
+
+
+def add_3d(meta, sources):
+    if "jet" in meta:
+        raise ValueError('"jet" is gone: Jet is now the console\'s 3D driver; list the "3d" feature instead')
+    if uses_3d(meta):
+        if meta.get("type", "native") != "native":
+            raise ValueError("3d is for native games")
+        sources.append(os.path.join(ROOT, "sdk", "r3d", "r3d.cpp"))
 
 
 def prepare_project(project):
@@ -176,7 +178,7 @@ def prepare_project(project):
         arcasset.build(game_dir, os.path.join(asset_dir, "assets.h"))
         incs.append("-I" + asset_dir)
     sources = sorted(glob.glob(os.path.join(src_dir, "*.c")) + glob.glob(os.path.join(src_dir, "*.cpp")))
-    add_jet(meta, incs, sources)
+    add_3d(meta, sources)
     if kind == "arduboy":
         lib = prepare_arduboy2()
         incs += ["-I" + os.path.join(ROOT, "sdk", "arduino"), "-I" + lib,
@@ -231,14 +233,6 @@ def main():
                     f'.section .arc.resources,"a"\n.incbin {json.dumps(binary)}\n.balign 16\n')
         sources.append(assembly)
     libraries = []
-    if meta.get("jet"):
-        # Retain Jet's MIT notice even when the signed .arc travels on its own.
-        notice = os.path.join(obj_dir, "jet_license.c")
-        with open(os.path.join(ROOT, "third_party", "jet", "LICENSE"), encoding="utf-8") as license_file:
-            with open(notice, "w") as out:
-                print("const char arclet_jet_license[] = " + json.dumps(license_file.read()) + ";", file=out)
-        sources.append(notice)
-        libraries.extend(["-Wl,--undefined=arclet_jet_license", "-lm"])
     elfs = []
     for arch, tc in arches.items():
         arch_dir = os.path.join(obj_dir, arch)
