@@ -1,5 +1,5 @@
 {
-  "sdk": "0.1.12",
+  "sdk": "0.2.0",
  "id":"session-lab","version":"0.4.1","type":"native","author":"Arclet","license":"MIT",
  "name":{"en":"Session Lab","uk":"Сесії"},"display":["mono","color"],
  "requires":{"buttons":["a","b","dpad"]},"server":"server/count.cpp",
