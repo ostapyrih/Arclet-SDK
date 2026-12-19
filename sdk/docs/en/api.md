@@ -1,13 +1,12 @@
 # API reference
 
-Headers: `<arclet/system_api.h>` (the `SystemApi` function table, C) and `<arclet/arclet.h>` (the same plus short `arc::` C++ wrappers and the global `arc_sys`). Pre-release: the ABI is not frozen. Until Arclet 1.0 the table may change in any way, games are rebuilt together with the system, and the loader accepts only modules built against exactly its ABI. Compatibility rules start with 1.0. What the device can do (buttons, axes, display, sound, memory) is in `caps()`; `caps()->hardware` lists the `ARC_HW_*` hardware present now, soldered on or connected (a colour or mono display, PSRAM, a mounted SD card, a speaker or piezo, Wi-Fi, a gamepad).
+Headers: `<arclet/system_api.h>` (ABI 1.0, C) and `<arclet/arclet.h>` (short `arc::` C++ wrappers and the global `arc_sys`). The OS starts a game at `__arc_entry(const ArcHost *host)`; the SDK's start-up code asks `host->query(id, version)` for each interface and fills an `ArcSys` with one table per interface: `core`, `display`, `gfx`, `text`, `input`, `audio`, `saves`, `memory`, `resources`, `net`, `local`, `online`, `database`, `files`, `achievements`, `r3d`. Each table starts with `ArcInterface {id, version, size}`. An interface the console does not have is `NULL` in `ArcSys`; one the package lists as required is never `NULL`, because the OS refuses to start a package whose requirements it cannot meet (see [compatibility](../compatibility-wire.md)). ABI 1.x only appends: a game built for 1.0 runs on every later 1.x OS. Functions below are called as `sys-><interface>-><function>()`; the `arc::` wrappers do that for you. `sys->core->caps()` reports what is there now: `hardware` (`ARC_HW_*`: colour or mono display, PSRAM, a mounted SD card, speaker or piezo, Wi-Fi, a gamepad) and `services` (`ARC_SERVICE_*`: Arclet Network, Cloud Database, Cloud Files).
 
-## System
+## System (`core`)
 
 | Function | Description |
 |---|---|
 | `system_version()` | OS version string |
-| `display_class()` | `ARC_DISPLAY_MONO` or `ARC_DISPLAY_COLOR` |
 | `language()` | `ARC_LANG_EN` / `ARC_LANG_UK` from the settings |
 | `battery_percent()` | 0..100, −1 when unknown |
 | `should_exit()` | non-zero after HOME: save and return from `game_main` |
@@ -16,7 +15,7 @@ Headers: `<arclet/system_api.h>` (the `SystemApi` function table, C) and `<arcle
 | `rumble(ms)` | gamepad vibration, if there is one |
 | `log(msg)` | a line to the serial console / simulator stdout |
 
-## Time and frames
+## Time and frames (`core`)
 
 | Function | Description |
 |---|---|
@@ -26,9 +25,9 @@ Headers: `<arclet/system_api.h>` (the `SystemApi` function table, C) and `<arcle
 | `millis()`, `micros()`, `delay_ms(ms)` | time; stops while the system holds the game (the gamepad dropped) |
 | `random32()` | hardware random numbers (deterministic in the simulator) |
 
-## Input
+## Input (`input`)
 
-The snapshot is updated by `next_frame()` or `input_update()`.
+The snapshot is updated by `next_frame()` or `update()`. `info(&out)` describes the controls: buttons, axes and whether there is a pointer. Games ask for actions (`confirm`, `back`, `move`) in `game.json`; the console maps them to its buttons.
 
 | Function | Description |
 |---|---|
@@ -36,12 +35,15 @@ The snapshot is updated by `next_frame()` or `input_update()`.
 | `buttons_pressed()` / `buttons_released()` | changed this frame |
 | `button_frames(btn)` | frames held, 0 = up |
 | `set_repeat(delay_ms, rate_ms)` / `buttons_repeat()` | auto-repeat for menus |
-| `input_sources()` | `ARC_INPUT_BUTTONS`, `ARC_INPUT_GAMEPAD` |
 | `stick(axis)` | 0 lx, 1 ly, 2 rx, 3 ry: −32767..32767, y negative = up (0 without a stick). The board's own sticks, else a connected Bluetooth gamepad's |
 
-## Graphics
+## Display (`display`)
 
-One canvas of indexed colours. `gfx_begin(mode)`: `ARC_GFX_COLOR16` / `ARC_GFX_COLOR256` (160×120), `ARC_GFX_MONO` (128×64). Returns <0 when the mode is unsupported (colour on a mono console) or memory is short.
+`info(&out)` gives the panel: `ARC_PANEL_MONO` or `ARC_PANEL_COLOR`, its size in pixels, orientation, safe margins and the canvas formats it shows (`ARC_CANVAS_INDEX4` = 16 colours, `ARC_CANVAS_INDEX8` = 256). A game asks for a canvas with `ArcCanvasRequest {min_w, min_h, max_w, max_h, formats, policy}`: `choose(&request, &mode)` answers with the mode the OS would open (size, format, integer scale and position on the panel), `open(&mode)` opens it. With `ARC_CANVAS_FIT` (the default) the canvas is the largest that fits the panel at a whole-number scale, centred with borders; it is never stretched. `arc::openCanvas()` asks for 128×64 to 160×120 in 16 colours: 128×64 on a mono 128×64 panel, 160×120 at ×2 on a 320×240 colour one. Returns <0 when nothing fits.
+
+## Graphics (`gfx`)
+
+One canvas of indexed colours, opened through `display`. `info(&out)` tells how the board draws (`ARC_RENDER_SOFTWARE` or `_GPU`), how many images can be registered and which effects it shows.
 
 | Function | Description |
 |---|---|
@@ -175,18 +177,17 @@ Complete the listing, add 2–6 distinct screenshots and submit for review. Each
 
 ## `arc::` wrappers (C++)
 
-`frameRate, nextFrame, running, held, pressed, released, repeat, width, height, clear, pixel, line, rect, fillRect, circle, fillCircle, sprite, tilemap, camera, endFrame, font, text, tr, note, music, saveRead<T>, saveWrite<T>`. These wrap `SystemApi` calls.
+`frameRate, nextFrame, running, held, pressed, released, repeat, width, height, clear, pixel, line, rect, fillRect, circle, fillCircle, sprite, tilemap, camera, endFrame, font, text, tr, note, music, saveRead<T>, saveWrite<T>`. These call the interface tables in `arc_sys`.
 
 ## Module limits
 
 - No C/C++ standard library from the system. `sdk/runtime` provides `memcpy/memset/strlen/...` and `snprintf` (no `%f`). Use the session heap for dynamic memory.
 - RAM-loaded code uses executable memory (EXEC). Writable data and BSS use DRAM. With XIP, code and read-only data can be mapped from flash.
-- System calls only through `SystemApi`. The packer refuses a module that refers to addresses outside itself.
+- System calls only through the interface tables. The packer refuses a module that refers to addresses outside itself.
 
 ## Session memory
 
-Check `sys->caps()->flags & ARC_CAP_GAME_MEMORY` before using `memory_alloc`,
-`memory_resize`, `memory_free`, or `memory_stats`. Allocations are uninitialised
+The `memory` interface: `alloc`, `resize`, `free` and `stats`. Allocations are uninitialised
 and belong to the game until freed or until the session ends. Pass `0` for
 internal RAM or `1` to prefer PSRAM with internal RAM fallback. A failed resize
 returns `NULL` and preserves the original block; a resize to zero frees it.
@@ -207,17 +208,15 @@ allocations; use `memory_stats` or the [simulator](simulator.md) to test them.
 
 ## Package resources
 
-Package resources require Arclet OS 0.1.26 or later. See
-[Assets](assets.md#package-resources) for `game.json` settings. Check
-`sys->caps()->flags & ARC_CAP_PACKAGE_RESOURCES` and call these from the game task:
+See [Assets](assets.md#package-resources) for `game.json` settings. The `resources` interface; call these from the game task:
 
 | Function | Description |
 |---|---|
-| `resource_size()` | Size in bytes, or `0` for a game without resources. |
-| `resource_read(offset, buf, n)` | Read up to `n` bytes. Returns bytes read, `0` at the end, or `-1` on failure. |
-| `resource_map()` | Read-only view valid until game exit, or `NULL` if unavailable. |
+| `size()` | Size in bytes, or `0` for a game without resources. |
+| `read(offset, buf, n)` | Read up to `n` bytes. Returns bytes read, `0` at the end, or `-1` on failure. |
+| `map()` | Read-only view valid until game exit, or `NULL` if unavailable. |
 
-Always keep a `resource_read` path for consoles that cannot map the resource
+Always keep a `read` path for consoles that cannot map the resource
 and for the desktop simulator.
 
 ## Achievements
@@ -230,12 +229,12 @@ Include "achievements.h" in C++ and call achievements::a_five.progress(taps) whe
 count changes, or achievements::a_five.unlock() to finish. Report 0 to show an unstarted goal.
 The OS keeps the highest value per player and game. A first unlock shows a notification and
 returns 1. Other successful calls return 0. A negative value means unavailable or failed.
-Older firmware skips the call via ARC_CAP_ACHIEVEMENTS. See sdk/examples/achievements.
+See sdk/examples/achievements.
 
 ## Local multiplayer
 
 Declare `"requires": {"features": ["local"]}` in game.json. For optional multiplayer use
-`uses.features` and check `ARC_CAP_LOCAL`. See `sdk/examples/tap-race`.
+`uses.features` and check `arc_sys->local != NULL`. See `sdk/examples/tap-race`.
 
 1. Create `ArcLocal room{};`. Call `arc::local(room, ARC_LOCAL_HOST, 1)` to host or
    `arc::local(room, ARC_LOCAL_SCAN, 1)` to discover rooms. The last argument is the game

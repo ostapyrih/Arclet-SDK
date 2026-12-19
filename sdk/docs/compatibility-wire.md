@@ -1,74 +1,77 @@
-# Game package compatibility record, ACMP v1
+# Package format 1 and the requirements manifest (ABI 1.0)
 
-An ordinary ACL0 game has its existing header, 256-byte ARCM, segment
-table and aligned segment bodies. New SDK builds put one 60-byte ACMP record
-immediately after the aligned last segment, immediately before the existing
-optional ARCC certificate and ARSG signature. No header/table offsets for
-existing sections, ARCM definitions, header flags, or native ABI change.
+An Arclet package (`.arc`) built by SDK 0.2.0 or newer is format 1. Every console,
+the Store, Arclet Network, Studio and the CLI decide whether a package runs on a
+console from the same signed bytes and by the same rule (`arclet_compat` in this SDK,
+`os/kernel/loader/fit.h` in Arclet OS). Format 0 was the pre-release format: it is
+refused before start with a request to rebuild.
 
-Integers are little-endian. Byte offsets within ACMP:
+All integers are little-endian.
 
-| Offset | Bytes | Value |
+## Layout
+
+| Offset | Bytes | What |
 | ---: | ---: | --- |
-| 0 | 4 | ASCII ACMP |
-| 4 | 2 | Schema 1 |
-| 6 | 2 | Record length 60 |
-| 8 | 6 | Exact SDK payload version (three u16, not all zero) |
-| 14 | 6 | Minimum Arclet OS (three u16, each 0–255, not all zero) |
-| 20 | 6 | Computed OS floor (same bounds as minimum OS) |
-| 26 | 2 | Flags: 0 if minimum equals floor, 1 if minimum is higher |
-| 28 | 32 | SHA-256 of bytes starting at ACL0 through byte 27 of ACMP |
+| 0 | 28 | `ArcHeader`: `"ACL0"`, `format_version` = 1, header size 28, manifest offset and size, segment table offset, segment count, Sessions policy |
+| 28 | 356 | `ArcManifest` (below), then for a system app `ArcSystemManifest` and for a driver `ArcDriverManifest` |
+| … | 32 × n | `ArcSegment`: architecture (1 ESP32, 2 ESP32-S3, 3 RISC-V, 128 WASM), `abi_major`, `abi_minor`, offsets and sizes |
+| … | | segment bodies, each aligned to 4 bytes |
+| end | 72 or 200 | signature envelope: `ARSG` (key id, Ed25519), optionally preceded by an `ARCC` publisher certificate |
 
-Check the ordered native/Xtensa/optional WASM segments and existing ARCM
-capability masks before using the metadata. ARCM and segment fields are the
-only sources for required/optional buttons, features, axes, display, RAM,
-architecture and ABI. ARCM used masks include the required bits. To display
-optional buttons/features subtract that required set. Optional axes appears
-only when axes used is greater than axes required; it is an available total,
-not the difference. SHA-256 is not a developer signature: an authenticated
-client can generate a report itself. The existing ARSG trust policy remains
-unchanged. Store review signs exactly the validated body including ACMP with
-the existing trusted publishing key, replacing only the previous signing
-envelope. Per-architecture builds recompute ACMP for each complete package.
+## ArcManifest (356 bytes)
 
-The SDK's compatibility matrix pins a verified complete SystemApi interface
-and supported format/capability rules to Arclet OS 0.1.36
-(`8d05c699`, which locked the exact tested ABI headers). Since a game can
-call arbitrary members via SystemApi pointers, the computed value is a
-**conservative supported floor**, not a claim that no earlier firmware
-can run a particular game. A project's `min_system` may raise but not
-lower it. SDK, Game ABI, minimum OS, and game version are independent.
-Unknown matrix claims or changed unaudited ABI headers fail the build.
-SDK Game UI is bundled code, not a firmware API. 3D (`"3d"`) is: its calls are
-`SystemApi::r3d_*`, drawn by a driver module the console loads (OS 0.1.54 and newer).
+| Offset | Bytes | Field |
+| ---: | ---: | --- |
+| 0 | 4 | `"ARCM"` |
+| 4 | 2 | format (1) |
+| 6 | 2 | size (356) |
+| 8 | 4 | game version `major << 16 \| minor << 8 \| patch` |
+| 12 | 4 | kind: 0 game, 1 system app, 2 driver |
+| 16 | 6 | SDK version, three u16 |
+| 22 | 3 | minimum Arclet OS, three bytes |
+| 25 | 3 | OS floor: the oldest OS that has every required interface at its version |
+| 28 | 1 | panels: bit 0 mono, bit 1 colour |
+| 29 | 1 | canvas formats: bit 0 index4 (16 colours), bit 1 index8 (256) |
+| 30 | 4 | smallest canvas, width and height (u16) |
+| 34 | 2 | actions required, used: bit 0 confirm, 1 back, 2 move |
+| 36 | 2 | analog axes required, used: 0, 2 or 4 |
+| 38 | 4 | buttons required, used (`ARC_BTN_*`, u16 each) |
+| 42 | 1 | pointer: 0 none, 1 uses, 2 needs |
+| 43 | 1 | number of interface entries |
+| 44 | 8 | hardware required, used (`ARC_HW_*`, u32 each) |
+| 52 | 4 | permissions: bit 0 net, 1 cloud-database, 2 cloud-files |
+| 56 | 8 | RAM needed and wanted, bytes |
+| 64 | 8 | preview canvas (Store screenshots) |
+| 72 | 80 | up to 20 interface entries `{u16 id \| 0x8000 if required, u16 version major << 8 \| minor}`, the rest zero |
+| 152 | 28 | Game ID |
+| 180 | 32 | English title |
+| 212 | 48 | Ukrainian title |
+| 260 | 32 | author |
+| 292 | 64 | network hosts, comma-separated |
 
-A legacy package without ACMP still runs through the established offline
-compatibility rules; its SDK and computed OS minimum are **unknown**, not
-0.0.0. New Developer Console uploads must be rebuilt from the compatible SDK
-when the upload rule is enabled. Previously installed/published games are
-not retroactively rejected. An older firmware loader does not itself gate
-on ACMP when sideloading; the Store uses the verified reported minimum
-when filtering new releases. See [SDK quickstart](../../README.md).
+Interface ids: 1 core, 2 display, 3 gfx, 4 text, 5 input, 6 audio, 7 saves, 8 memory,
+9 resources, 10 net, 11 local, 12 online, 13 database, 14 files, 15 achievements,
+16 r3d, 64 system (system apps only).
 
-## Build-time detection
+## Admission
 
-Starting with game SDK 0.1.3, the ordinary Xtensa build takes the union of
-**retained** SDK markers in the final linked ELFs of this particular package.
-Markers are local labels, not runtime logging, a C++ text scan or new fields
-in the package. Discarded helpers do not contribute. A retained conditional
-call is potential use, not proof it will run on every device.
+A console runs a package when all of these hold, checked in this order:
 
-| Source | Result |
-| --- | --- |
-| Constant masks in `arc::held`, `pressed`, `released`, `repeat` | Add to optional buttons. Dynamic masks get a reminder, not a guess. |
-| `arc::note`, `arc::music`, ArduboyTones playback, `arc::rumble` | Add optional audio or rumble. Explicit requirements still take precedence. |
-| Network status, local/match wrappers, Sessions, Services, Achievement | Build hints only. Declare access, hosts and policies explicitly. SDK service flags do not enable account permissions. |
-| Game/server segments, sessions and world policies | Existing targets, layout, ABI and structural features; known WASM function export names are advisory, not a signature check or provider selection. |
-| Display and axes, extra heap, required controls | Existing declarations and defaults. Missing `requires` still means core buttons. Static module allocation is reported separately from dynamic game heap. |
+1. format 1 and a well-formed manifest;
+2. a segment with the console's ABI major (1) exists, one of them is for this chip, and
+   its ABI minor is not newer than the console's;
+3. the console's OS is not older than the minimum OS;
+4. every required interface is offered at the listed version or a newer minor;
+5. the panel is one the package lists and the smallest canvas fits it;
+6. every required action, button, axis and the pointer are there;
+7. every required hardware bit is present.
 
-Use `arclet inspect path/to/game.arc` to see the final signed metadata.
-The compatibility floor is computed from the merged set. Per-architecture
-packages are resolved independently. Detection cannot see raw SystemApi
-pointer calls, input snapshots, every indirect call or runtime allocation;
-declare these in `game.json` as needed. Absence of markers is not proof of
-non-use. Build hints are not trust evidence for the Store.
+The first failing check is the reason a console, the Store, Studio and the CLI all give.
+Optional entries never refuse a package: the game finds an optional interface `NULL`.
+
+## Where the values come from
+
+`game.json` (`display`, `canvas`, `requires`, `uses`, `interfaces`, `net`, `ram`) gives
+the requirements; the SDK's `sdk/compatibility.json` gives for each interface the OS in
+which its version first appeared, which sets the OS floor. `min_system` in `game.json`
+may raise the minimum above the floor, never lower it.

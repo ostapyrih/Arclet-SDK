@@ -63,8 +63,8 @@ def build_release(destination):
         if entry and (entry[1] != hashlib.sha256(payload.read_bytes()).hexdigest()
                       or entry[2] != (stage / "sdk-payload.sha256").read_text().strip()):
             raise ValueError("Public SDK URL/digest must match the declared immutable release")
-        abi = (source / "engine/include/arclet/system_api.h").read_text()
-        major, minor = (re.search(rf"#define ARCLET_ABI_{part} (\d+)", abi)[1] for part in ("MAJOR", "MINOR"))
+        abi = (source / "engine/include/arclet/abi.h").read_text()
+        major, minor = (re.search(rf"#define ARC_ABI_{part} (\d+)", abi)[1] for part in ("MAJOR", "MINOR"))
         compatibility.update(game_sdk=pin, game_sdk_origin_tag=("v" + entry[0] if entry else None), arclet_abi=f"{major}.{minor}")
         files = sorted(stage.iterdir())
         entries = {p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "size": p.stat().st_size}

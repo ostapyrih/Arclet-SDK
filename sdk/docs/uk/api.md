@@ -1,13 +1,12 @@
 # Довідник API
 
-Заголовки: `<arclet/system_api.h>` (таблиця функцій `SystemApi`, мова C) і `<arclet/arclet.h>` (те саме плюс короткі обгортки `arc::` для C++ і глобальний `arc_sys`). Поки до релізу ABI не зафіксований. До Arclet 1.0 таблиця може змінюватися як завгодно, ігри перезбираються разом із системою, а завантажувач приймає лише модулі, зібрані саме під його ABI. Правила сумісності почнуться з 1.0. Що вміє пристрій (кнопки, осі, екран, звук, пам'ять), повідомляє `caps()`; `caps()->hardware` перелічує залізо `ARC_HW_*`, яке є зараз, впаяне чи підключене (кольоровий чи моно дисплей, PSRAM, вставлена SD-картка, динамік чи п'єзо, Wi-Fi, геймпад).
+Заголовки: `<arclet/system_api.h>` (ABI 1.0, мова C) і `<arclet/arclet.h>` (короткі обгортки `arc::` для C++ і глобальний `arc_sys`). ОС запускає гру через `__arc_entry(const ArcHost *host)`; стартовий код SDK питає `host->query(id, version)` про кожен інтерфейс і заповнює `ArcSys` по одній таблиці на інтерфейс: `core`, `display`, `gfx`, `text`, `input`, `audio`, `saves`, `memory`, `resources`, `net`, `local`, `online`, `database`, `files`, `achievements`, `r3d`. Кожна таблиця починається з `ArcInterface {id, version, size}`. Інтерфейс, якого на консолі немає, в `ArcSys` дорівнює `NULL`; обов'язковий для пакета ніколи не буває `NULL`, бо ОС не запускає пакет, вимоги якого не може виконати (див. [сумісність](../compatibility-wire.md)). ABI 1.x лише дописує нове: гра, зібрана під 1.0, працює на кожній новішій ОС 1.x. Функції нижче викликаються як `sys-><інтерфейс>-><функція>()`; обгортки `arc::` роблять це за тебе. `sys->core->caps()` каже, що є зараз: `hardware` (`ARC_HW_*`: кольоровий чи моно дисплей, PSRAM, вставлена SD-картка, динамік чи п'єзо, Wi-Fi, геймпад) і `services` (`ARC_SERVICE_*`: Arclet Network, Cloud Database, Cloud Files).
 
 ## Система
 
 | Функція | Опис |
 |---|---|
 | `system_version()` | рядок версії ОС |
-| `display_class()` | `ARC_DISPLAY_MONO` або `ARC_DISPLAY_COLOR` |
 | `language()` | `ARC_LANG_EN` / `ARC_LANG_UK` із налаштувань |
 | `battery_percent()` | 0..100, −1 якщо невідомо |
 | `should_exit()` | ≠0 після HOME: збережись і поверни з `game_main` |
@@ -36,12 +35,15 @@
 | `buttons_pressed()` / `buttons_released()` | змінилися в цьому кадрі |
 | `button_frames(btn)` | скільки кадрів утримується, 0 = відпущена |
 | `set_repeat(delay_ms, rate_ms)` / `buttons_repeat()` | автоповтор для меню |
-| `input_sources()` | `ARC_INPUT_BUTTONS`, `ARC_INPUT_GAMEPAD` |
 | `stick(axis)` | 0 lx, 1 ly, 2 rx, 3 ry: −32767..32767, y від'ємний = вгору (0 без стіка). Стіки плати, а без них — підключеного Bluetooth-геймпада |
 
-## Графіка
+## Екран (`display`)
 
-Одне полотно з індексованими кольорами. `gfx_begin(mode)`: `ARC_GFX_COLOR16` / `ARC_GFX_COLOR256` (160×120), `ARC_GFX_MONO` (128×64). Повертає <0, якщо режим не підтримується (кольоровий на моно-консолі) або бракує пам'яті.
+`info(&out)` описує панель: `ARC_PANEL_MONO` чи `ARC_PANEL_COLOR`, розмір у пікселях, орієнтацію, безпечні поля і формати полотна (`ARC_CANVAS_INDEX4` — 16 кольорів, `ARC_CANVAS_INDEX8` — 256). Гра просить полотно через `ArcCanvasRequest {min_w, min_h, max_w, max_h, formats, policy}`: `choose(&request, &mode)` відповідає, який режим ОС відкрила б (розмір, формат, цілий масштаб і місце на панелі), `open(&mode)` відкриває його. З `ARC_CANVAS_FIT` (типово) полотно — найбільше, що влазить у панель із цілим масштабом, по центру з полями; розтягування немає. `arc::openCanvas()` просить від 128×64 до 160×120 у 16 кольорах: 128×64 на моно-панелі 128×64, 160×120 у ×2 на кольоровій 320×240. Повертає <0, коли нічого не влазить.
+
+## Графіка (`gfx`)
+
+Одне полотно з індексованими кольорами, відкрите через `display`. `info(&out)` каже, як плата малює (`ARC_RENDER_SOFTWARE` чи `_GPU`), скільки зображень можна зареєструвати і які ефекти вона показує.
 
 | Функція | Опис |
 |---|---|
@@ -175,18 +177,18 @@ Arclet Cloud передає архіви частинами, включно з �
 
 ## Обгортки `arc::` (C++)
 
-`frameRate, nextFrame, running, held, pressed, released, repeat, width, height, clear, pixel, line, rect, fillRect, circle, fillCircle, sprite, tilemap, camera, endFrame, font, text, tr, note, music, saveRead<T>, saveWrite<T>`. Це обгортки над викликами `SystemApi`.
+`frameRate, nextFrame, running, held, pressed, released, repeat, width, height, clear, pixel, line, rect, fillRect, circle, fillCircle, sprite, tilemap, camera, endFrame, font, text, tr, note, music, saveRead<T>, saveWrite<T>`. Це обгортки над викликами таблиць інтерфейсів.
 
 ## Обмеження модулів
 
 - Немає стандартної бібліотеки C/C++ із системи. Є `memcpy/memset/strlen/...` і `snprintf` у `sdk/runtime`. Для динамічних виділень використовуй купу сесії.
 - Код, завантажений у RAM, займає пам’ять для виконання (EXEC); змінні дані й BSS — DRAM. З XIP код і дані лише для читання можуть бути відображені з флешу.
-- Виклики системи йдуть лише через `SystemApi`. Пакувальник відхилить модуль, що посилається на адреси поза собою.
+- Виклики системи йдуть лише через таблиці інтерфейсів. Пакувальник відхилить модуль, що посилається на адреси поза собою.
 
 ## Пам’ять сесії
 
 Перед викликом `memory_alloc`, `memory_resize`, `memory_free` або `memory_stats`
-перевір `sys->caps()->flags & ARC_CAP_GAME_MEMORY`. Виділені блоки не обнулені;
+перевір наявність `arc_sys->memory`. Виділені блоки не обнулені;
 вони належать грі до звільнення або завершення сесії. Аргумент `0` вимагає
 внутрішню RAM, `1` віддає перевагу PSRAM із переходом на внутрішню RAM.
 Якщо `memory_resize` повертає `NULL` через брак пам’яті, старий блок лишається
@@ -211,7 +213,7 @@ Arclet Cloud передає архіви частинами, включно з �
 
 Ресурси пакета потребують Arclet OS 0.1.26 або новішої. Поля `game.json`
 описані в розділі [«Ресурси пакета»](assets.md#ресурси-пакета).
-Перевір `sys->caps()->flags & ARC_CAP_PACKAGE_RESOURCES` і викликай ці функції із задачі гри:
+Перевір наявність `arc_sys->resources` і викликай ці функції із задачі гри:
 
 | Функція | Опис |
 |---|---|
@@ -238,7 +240,7 @@ Arclet Cloud передає архіви частинами, включно з �
 ## Локальна гра
 
 Додай `"requires": {"features": ["local"]}` у game.json. Якщо є й одиночний режим, вкажи
-`local` у `uses.features` і перевіряй `ARC_CAP_LOCAL`. Приклад є у `sdk/examples/tap-race`.
+`local` у `uses.features` і перевіряй `arc_sys->local != NULL`. Приклад є у `sdk/examples/tap-race`.
 
 1. Створи `ArcLocal room{};`. Виклич `arc::local(room, ARC_LOCAL_HOST, 1)` для створення
    або `arc::local(room, ARC_LOCAL_SCAN, 1)` для пошуку. Останній аргумент задає версію
