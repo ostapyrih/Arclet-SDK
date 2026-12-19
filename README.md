@@ -2,7 +2,8 @@
 
 Build one signed game package for ESP32 and ESP32-S3. The SDK owns the public
 ABI headers, assets, runtime, native compiler driver and packager, including
-[2D helpers](sdk/docs/en/2d.md) and the optional [Jet rasterizer](sdk/jet/README.md).
+[2D helpers](sdk/docs/en/2d.md), [3D](sdk/docs/en/3d.md) and the software
+[3D driver](sdk/drivers/soft3d/README.md).
 No OS checkout, desktop window, account or network connection is needed to build.
 
 **[Quickstart](https://ostapyrih.github.io/Arclet-Docs/start/) · [SDK guide](https://ostapyrih.github.io/Arclet-Docs/sdk/) · [API reference](https://ostapyrih.github.io/Arclet-Docs/sdk-reference/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/sdk/)

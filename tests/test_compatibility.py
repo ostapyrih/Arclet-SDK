@@ -96,13 +96,14 @@ class CompatRecordTest(unittest.TestCase):
         base = {"sdk": sdk}
 
         def resolved(extra=None, arch="esp32", **kwargs):
-            return resolve(ROOT, {**base, **(extra or {})}, (0, 2), [arch], **kwargs)
+            return resolve(ROOT, {**base, **(extra or {})}, (0, 3), [arch], **kwargs)
 
-        self.assertEqual(resolved()[1:], ((0, 1, 52), (0, 1, 52)))
-        self.assertEqual(resolved({"type": "arduboy", "min_system": "0.1.60"})[1:], ((0, 1, 60), (0, 1, 52)))
+        self.assertEqual(resolved()[1:], ((0, 1, 54), (0, 1, 54)))
+        self.assertEqual(resolved({"type": "arduboy", "min_system": "0.1.60"})[1:], ((0, 1, 60), (0, 1, 54)))
         self.assertEqual(resolved({"sessions": {}}, arch="esp32s3", server=True, flash=True, stream=True)[1],
-                         (0, 1, 52))
-        for opts, error in [({"sdk": "0.1.0"}, "exact SDK"), ({"min_system": "0.1.51"}, "below the verified OS floor"),
+                         (0, 1, 54))
+        self.assertEqual(resolved({"requires": {"features": ["3d"]}})[1:], ((0, 1, 54), (0, 1, 54)))
+        for opts, error in [({"sdk": "0.1.0"}, "exact SDK"), ({"min_system": "0.1.53"}, "below the verified OS floor"),
                             ({"display": []}, "display"), ({"uses": {"axes": True}}, r"uses.axes"),
                             ({"requires": {"features": ["made-up"]}}, r"requires.features"),
                             ({"ram": 1024, "ram_wanted": 1}, "ram_wanted")]:

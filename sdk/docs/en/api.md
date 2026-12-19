@@ -1,6 +1,6 @@
 # API reference
 
-Headers: `<arclet/system_api.h>` (the `SystemApi` function table, C) and `<arclet/arclet.h>` (the same plus short `arc::` C++ wrappers and the global `arc_sys`). Pre-release: the ABI is not frozen. Until Arclet 1.0 the table may change in any way, games are rebuilt together with the system, and the loader accepts only modules built against exactly its ABI. Compatibility rules start with 1.0. What the device can do (buttons, axes, display, sound, memory) is in `caps()`.
+Headers: `<arclet/system_api.h>` (the `SystemApi` function table, C) and `<arclet/arclet.h>` (the same plus short `arc::` C++ wrappers and the global `arc_sys`). Pre-release: the ABI is not frozen. Until Arclet 1.0 the table may change in any way, games are rebuilt together with the system, and the loader accepts only modules built against exactly its ABI. Compatibility rules start with 1.0. What the device can do (buttons, axes, display, sound, memory) is in `caps()`; `caps()->hardware` lists the `ARC_HW_*` hardware present now, soldered on or connected (a colour or mono display, PSRAM, a mounted SD card, a speaker or piezo, Wi-Fi, a gamepad).
 
 ## System
 
@@ -64,6 +64,23 @@ One canvas of indexed colours. `gfx_begin(mode)`: `ARC_GFX_COLOR16` / `ARC_GFX_C
 Games describe what to draw; they cannot read the finished frame. Per-pixel work goes into a surface, effects are asked for by name, and `gfx_pick` answers "what is at this point". Images, surfaces and fonts are freed when the game exits. `caps()->render`, `->images` and `->effects` say how this board draws frames.
 
 The older path for Arduboy-style games: `present_mono(frame)` with a 1024-byte buffer. On a colour screen the system shows it in a two-colour theme, scaled by a whole number (2× on 320×240).
+
+## 3D
+
+Listed as the `3d` feature; drawn by the console's 3D driver (see [3D](3d.md)). Without one,
+`caps()->render3d` is 0 and every call returns `ARC_GFX_EUNSUPPORTED`. The console picks the driver for its hardware: one for an accelerator when the board has it, the software driver otherwise.
+
+| Function | Description |
+| --- | --- |
+| `r3d_texture(&tex)`, `r3d_mesh(&mesh)` | register an RGB565 texture or a mesh once; returns a handle, or `ARC_GFX_E*`. The arrays must stay in place |
+| `r3d_touch(h)`, `r3d_release(h)` | the arrays of `h` changed; free `h` |
+| `r3d_begin(&view)` | start a 160 × 120 view: camera, light, clear colour, horizon, `ARC_VIEW3_*` flags |
+| `r3d_draw(mesh, &draw)` | a mesh at a pose, with an optional material, morph target and tag |
+| `r3d_face(v, &material)` | a camera-space triangle of three vertices |
+| `r3d_shadow(&shadow)` | shadows of this frame's meshes: `ARC_SHADOW3_MAP` or `ARC_SHADOW3_PLANE` |
+| `r3d_effect(ARC_FX3_*, strength)` | cel, chromatic, antialias, bloom or motion, in the order asked; `caps()->effects3d` lists them |
+| `r3d_end(x, y)` | draw the view onto the canvas at `x, y` |
+| `r3d_pick(x, y)` | the tag of the nearest tagged mesh at a view point after `r3d_end`, 0 for none |
 
 ## Text
 

@@ -39,7 +39,8 @@ call arbitrary members via SystemApi pointers, the computed value is a
 can run a particular game. A project's `min_system` may raise but not
 lower it. SDK, Game ABI, minimum OS, and game version are independent.
 Unknown matrix claims or changed unaudited ABI headers fail the build.
-SDK Game UI and Jet are bundled code, not new firmware APIs.
+SDK Game UI is bundled code, not a firmware API. 3D (`"3d"`) is: its calls are
+`SystemApi::r3d_*`, drawn by a driver module the console loads (OS 0.1.54 and newer).
 
 A legacy package without ACMP still runs through the established offline
 compatibility rules; its SDK and computed OS minimum are **unknown**, not

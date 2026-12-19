@@ -1,0 +1,16 @@
+{
+  "sdk": "0.1.11",
+  "id": "crystal-lab",
+  "name": {"en": "Crystal Lab", "uk": "Лабораторія кристалів"},
+  "description": {
+    "en": "3D showcase: imported crystal, skinned pennant, sorted glass and shadows. A toggles filtering, B the kind of shadow.",
+    "uk": "3D-демо: імпорт моделі, анімація скелета, прозорість і тіні. A перемикає фільтр, B вид тіней."
+  },
+  "version": "0.3.0",
+  "type": "native",
+  "author": "Arclet",
+  "license": "MIT",
+  "display": ["color"],
+  "requires": {"buttons": ["a", "b"], "features": ["3d"]},
+  "ram": 126976
+}

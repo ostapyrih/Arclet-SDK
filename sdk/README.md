@@ -21,4 +21,5 @@ builds games against it, the engine implements it.
 From the repository root, run `arclet sim sdk/examples/engine-demo --window` to try
 Engine Demo, or `arclet build sdk/examples/online-clock` to build Online Clock as an `.arc`.
 
-For optional 160×120 color 3D with indexed meshes and textures, see [Jet and the Sunset Circuit demo](jet/README.md).
+For 160×120 colour 3D with meshes, textures and shadows, see [3D](docs/en/3d.md) and the
+Crystal Lab and Sunset Circuit examples.

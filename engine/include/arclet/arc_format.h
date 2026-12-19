@@ -60,11 +60,50 @@ typedef struct ArcFlashLayout {
 #define ARC_FEAT_CLOUD_DATABASE (1u << 9) /* game developer Database permission */
 #define ARC_FEAT_LOCAL (1u << 4)     /* nearby multiplayer */
 #define ARC_FEAT_RUMBLE (1u << 3)
+#define ARC_FEAT_3D (1u << 11)     /* 3D through a render3d driver (render3d.h) */
 
 /* What a module is (ArcManifest.kind). A system app (the Store) gets the privileged
    ArcSystemApi (system_app.h) when its signer is trusted for it. */
 #define ARC_KIND_GAME 0
 #define ARC_KIND_SYSTEM 1
+/* A driver (render3d.h): loaded next to the games that use what it provides. Signed
+   like a system app; its ArcDriverManifest says what it provides and needs. */
+#define ARC_KIND_DRIVER 2
+
+/* Hardware a console has right now (ArcCaps.hardware) or a driver needs (all of it,
+   ArcDriverManifest.hardware). The board file declares what is soldered on; the kernel
+   adds what it finds connected, on every caps() call: a card in the slot, a gamepad.
+   Bits 16-31 are for accelerators and add-on modules, named with the first board or
+   module that has one. */
+#define ARC_HW_COLOR_DISPLAY (1u << 0)
+#define ARC_HW_MONO_DISPLAY (1u << 1)
+#define ARC_HW_PSRAM (1u << 2)
+#define ARC_HW_SD (1u << 3)       /* an SD card is in the slot and mounted */
+#define ARC_HW_SPEAKER (1u << 4)  /* I2S or DAC audio, the full mixer */
+#define ARC_HW_PIEZO (1u << 5)    /* one square voice */
+#define ARC_HW_WIFI (1u << 6)
+#define ARC_HW_GAMEPAD (1u << 7)  /* an external gamepad is connected */
+#define ARC_HW_KNOWN 0xFFu        /* the bits this ABI names */
+
+/* What a driver provides (ArcDriverManifest.provides). */
+#define ARC_DRIVER_RENDER3D 1 /* render3d.h; version = ARC_R3D_VERSION */
+
+/* Follows ArcSystemManifest in a driver's manifest (header.manifest_size covers all).
+   The kernel, the Store and the catalog publisher pick a driver by one rule: it provides
+   the interface at the version the engine speaks, its code fits the chip, the ABI and the
+   OS (like any package), and the console has all of its hardware. Among those the highest
+   priority wins, then the newest version. A portable driver (software 3D) has priority 0,
+   so a driver for an accelerator replaces it wherever that accelerator is present. */
+#define ARC_DRIVER_MANIFEST_MAGIC 0x56524441u /* "ADRV" */
+typedef struct ArcDriverManifest {
+  uint32_t magic;
+  uint16_t size;      /* sizeof(ArcDriverManifest), or more from a newer packer */
+  uint8_t provides;   /* ARC_DRIVER_* */
+  uint8_t version;    /* the interface version it implements */
+  uint32_t hardware;  /* ARC_HW_* it needs, all of it */
+  uint16_t priority;  /* the highest that fits wins; 0 = the portable fallback */
+  uint16_t reserved;
+} ArcDriverManifest;
 
 typedef struct ArcHeader {
   uint32_t magic;           /* ARC_MAGIC */
