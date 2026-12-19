@@ -18,7 +18,7 @@ class RuntimeInstances {
   bool begin(uint8_t kind,const char *serverTemplate,const char *key) {
     ARCLET_MARK_USE(sessions);
     ARCLET_MARK_USE(runtime_instances);
-    if (pending || !(sys().caps()->flags & ARC_CAP_SESSIONS)) return false;
+    if (pending || !sys().online) return false;
     ArcLocal frame{};
     ArcSessionRequest req{};
     if (!copy(req.tag,serverTemplate)) return false;
@@ -28,7 +28,7 @@ class RuntimeInstances {
     if (!copy(instanceKey,key)) return false;
     memcpy(frame.data,&req,sizeof req);
     memcpy(frame.data+sizeof req,instanceKey,sizeof instanceKey);
-    if (sys().local(ARC_SESSION_BEGIN,0,&frame)!=0) return false;
+    if (sys().online->begin(frame.data, ARC_LOCAL_MAX)!=0) return false;
     pending=kind;
     return true;
   }
@@ -44,7 +44,7 @@ public:
   int poll() {
     if (!pending) return -1;
     ArcLocal frame{};
-    int status=sys().local(ARC_SESSION_RESULT,0,&frame);
+    int status=sys().online->result(frame.data, ARC_LOCAL_MAX);
     if (!status) return 0;
     if (status==200) {
       memcpy(&result,frame.data,sizeof result);

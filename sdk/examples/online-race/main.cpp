@@ -2,20 +2,20 @@
 #include <arclet/arclet.h>
 #include <stdio.h>
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   arc::frameRate(30);
   arc::font(ARC_FONT_SMALL);
   ArcLocal room{};
-  if(arc::match(room)<0 && !arc::rooms::race()) return 0;
+  if(arc::match::poll(room)<0 && !arc::rooms::race()) return 0;
   int winner = 0, taps = 0, frame = 0;
   unsigned char scores[4]{};
   const int w = arc::width(), top = (arc::height()-64)/2;
   while (arc::running()) {
     arc::nextFrame();
     arc::clear(0);
-    int status = arc::match(room);
+    int status = arc::match::poll(room);
     if (room.size == 5 && room.sender == 255) {
       for (int i=0;i<4;i++) scores[i]=room.data[i];
       winner=room.data[4];
@@ -29,7 +29,7 @@ extern "C" int game_main(const SystemApi *sys) {
       if (taps>scores[room.slot] && ++frame%3==0) {
         room.data[0]=scores[room.slot]+1;
         room.size=1;
-        arc::match(room,ARC_MATCH_SEND);
+        arc::match::send(room);
       }
       char text[24];
       if (winner) snprintf(text,sizeof text,"P%d wins!",winner);

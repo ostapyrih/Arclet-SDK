@@ -2,15 +2,15 @@
 #include <arclet/arclet.h>
 #include <stdio.h>
 
-extern "C" int game_main(const SystemApi *sys) {
-  bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   arc::frameRate(30);
   arc::font(ARC_FONT_SMALL);
   const int w = arc::width(), ink = 7, accent = mono ? 7 : 11;
   const int top = (arc::height() - 64) / 2;
   ArcLocal room{};
-  bool online = arc::match(room) == 0;
+  bool online = arc::match::poll(room) == 0;
   uint8_t score[4]{}, winner = 0;
   bool failed = false;
   int pick = 0, tick = 0;
@@ -27,18 +27,18 @@ extern "C" int game_main(const SystemApi *sys) {
       label(failed ? "Radio unavailable" : "Up   Online", 52);
       if (!online && arc::pressed(ARC_BTN_UP)) {
         online=arc::rooms::race();
-        if (online) arc::match(room);
+        if (online) arc::match::poll(room);
       }
       if (a || b) {
-        failed = arc::local(room, a ? ARC_LOCAL_HOST : ARC_LOCAL_SCAN, 1) < 0;
+        failed = (a ? arc::local::host(room, 1) : arc::local::scan(room, 1)) < 0;
         winner = pick = tick = 0;
         for (auto &s : score) s = 0;
       }
     } else if (b) {
       if (online) break;
-      arc::local(room, ARC_LOCAL_LEAVE);
+      arc::local::leave(room);
     } else {
-      if (online) arc::match(room); else arc::local(room);
+      if (online) arc::match::poll(room); else arc::local::poll(room);
       if (room.state == ARC_LOCAL_SEARCH) {
         label("Choose room   B Back", 2);
         if (arc::pressed(ARC_BTN_DOWN)) pick = (pick + 1) % 4;
@@ -48,7 +48,7 @@ extern "C" int game_main(const SystemApi *sys) {
           else snprintf(line, sizeof line, "%c --------", i == pick ? '>' : ' ');
           label(line, 16 + 11*i);
         }
-        if (a && room.rooms[pick]) arc::local(room, ARC_LOCAL_JOIN, room.rooms[pick]);
+        if (a && room.rooms[pick]) arc::local::join(room, room.rooms[pick]);
       } else if (room.state == ARC_LOCAL_JOINING) label("Joining...", 22);
       else if (room.state == ARC_LOCAL_LOST) label("Room lost   B Back", 22);
       else if (room.state == ARC_LOCAL_LOBBY) {
@@ -60,7 +60,7 @@ extern "C" int game_main(const SystemApi *sys) {
           label(line, 13 + 9*i);
         }
         label(room.slot ? "A Ready   B Leave" : "A Start   B Leave", 54);
-        if (a) arc::local(room, room.slot ? ARC_LOCAL_READY : ARC_LOCAL_START, 1);
+        if (a) { if (room.slot) arc::local::ready(room); else arc::local::start(room); }
       } else if (room.state == ARC_LOCAL_PLAYING) {
         // Repeat absolute values. Only the host declares a winner.
         if (room.sender < 4 && room.size == 2 && room.data[0] <= 20) {
@@ -75,7 +75,7 @@ extern "C" int game_main(const SystemApi *sys) {
           room.size = 2;
           room.data[0] = score[room.slot];
           room.data[1] = winner;
-          if (online) arc::match(room, ARC_MATCH_SEND); else arc::local(room, ARC_LOCAL_SEND);
+          if (online) arc::match::send(room); else arc::local::send(room);
         }
         if (winner) snprintf(line, sizeof line, "P%d wins!", int(winner));
         label(winner ? line : "Tap A to reach 20", 2);
@@ -90,6 +90,6 @@ extern "C" int game_main(const SystemApi *sys) {
     }
     arc::endFrame();
   }
-  if (!online) arc::local(room, ARC_LOCAL_LEAVE);
+  if (!online) arc::local::leave(room);
   return 0;
 }

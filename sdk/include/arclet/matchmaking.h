@@ -10,7 +10,7 @@ class Matchmaking {
   bool begin(uint8_t action) {
     ARCLET_MARK_USE(sessions);
     ARCLET_MARK_USE(matchmaking);
-    if (pending || !(sys().caps()->flags & ARC_CAP_SESSIONS)) return false;
+    if (pending || !sys().online) return false;
     ArcLocal frame{};
     ArcSessionRequest r{};
     r.action = action;
@@ -19,7 +19,7 @@ class Matchmaking {
       if (!result.ticket[0] || result.ticket[64]) return false;
       memcpy(frame.data + sizeof r, result.ticket, sizeof result.ticket);
     }
-    pending = sys().local(ARC_SESSION_BEGIN, 0, &frame) == 0;
+    pending = sys().online->begin(frame.data, ARC_LOCAL_MAX) == 0;
     return pending;
   }
 public:
@@ -33,7 +33,7 @@ public:
   int poll() {
     if (!pending) return -1;
     ArcLocal frame{};
-    const int status = sys().local(ARC_SESSION_RESULT, 0, &frame);
+    const int status = sys().online->result(frame.data, ARC_LOCAL_MAX);
     if (status != 0) {
       pending = false;
       if (status == 200) memcpy(&result, frame.data, sizeof result);

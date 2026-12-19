@@ -14,8 +14,8 @@ static_assert(sizeof kObject > ARC_LOCAL_MAX);
 enum Step { Idle, Prior, Discard, Writing, ReadBack, Compare };
 }
 
-extern "C" int game_main(const SystemApi *sys) {
-  if (sys->gfx_begin(sys->display_class()==ARC_DISPLAY_MONO ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  if (arc::openCanvas() != 0) return -1;
   arc::Files db;
   arc::frameRate(30);
   arc::font(ARC_FONT_SMALL);
@@ -26,7 +26,7 @@ extern "C" int game_main(const SystemApi *sys) {
   bool matched = true;
   if (!db.available()) {
     strcpy(status,"Cloud Data unavailable");
-    sys->log("Cloud Files Demo: no trusted Files transport; no requests");
+    sys->core->log("Cloud Files Demo: no trusted Files transport; no requests");
   }
   const auto error = [&](int32_t code) {
     snprintf(status,sizeof status,"Files error %ld",(long)code);

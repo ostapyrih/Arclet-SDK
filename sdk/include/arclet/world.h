@@ -28,7 +28,7 @@ template<class State, class Command> class World {
   }
   // Returns true on a fresh snapshot. Call each frame, even when idle.
   bool poll(unsigned nowMs) {
-    if (arc::match(link)<0) { synced=false; return false; }
+    if (arc::match::poll(link)<0) { synced=false; return false; }
     bool fresh = link.size == 36+sizeof(State) && link.sender == 255;
     if (fresh) {
       __builtin_memcpy(&players, link.data, 4);
@@ -40,7 +40,7 @@ template<class State, class Command> class World {
       link.data[0] = seq;
       __builtin_memcpy(link.data+1, &pending, sizeof(Command));
       link.size = sizeof(Command)+1;
-      if (!arc::match(link, ARC_MATCH_SEND)) sent=nowMs;
+      if (!arc::match::send(link)) sent=nowMs;
     }
     return fresh;
   }

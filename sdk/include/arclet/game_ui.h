@@ -35,13 +35,13 @@ struct Restore {
   int32_t font = ARC_FONT_MAIN;
 };
 class Painter {
-  const SystemApi &s_;
+  const ArcSys &s_;
   Rect bounds_;
   Theme style_;
   Restore restore_;
   bool mono_;
   static bool empty(Rect r) { return r.w <= 0 || r.h <= 0; }
-  void clip(Rect r) const { s_.gfx_clip(r.x,r.y,r.w,r.h); }
+  void clip(Rect r) const { s_.gfx->clip(r.x,r.y,r.w,r.h); }
   template<class Draw> void clipped(Rect r, Draw draw) const {
     r = intersect(bounds_,r);
     if (empty(r)) return;            // Zero-sized gfx_clip would reset to full screen.
@@ -50,30 +50,36 @@ class Painter {
     clip(bounds_);
   }
 
+ static bool panelMono(const ArcSys &s) {
+    ArcDisplayInfo d{};
+    s.display->info(&d);
+    return d.panel == ARC_PANEL_MONO;
+  }
+
  public:
-  explicit Painter(const SystemApi &s, Theme theme = {}, Restore restore = {})
-      : s_(s), bounds_{0,0,s.gfx_width(),s.gfx_height()}, style_(theme),
-        restore_(restore), mono_(s.display_class() == ARC_DISPLAY_MONO) {
-    s_.gfx_camera(0,0);
+  explicit Painter(const ArcSys &s, Theme theme = {}, Restore restore = {})
+      : s_(s), bounds_{0,0,s.gfx->width(),s.gfx->height()}, style_(theme),
+        restore_(restore), mono_(panelMono(s)) {
+    s_.gfx->camera(0,0);
     clip(bounds_);
-    s_.text_font(ARC_FONT_SMALL);
+    s_.text->use(ARC_FONT_SMALL);
   }
   Painter(const Painter &) = delete;
   Painter &operator=(const Painter &) = delete;
   ~Painter() {
-    s_.gfx_camera(restore_.camera_x,restore_.camera_y);
+    s_.gfx->camera(restore_.camera_x,restore_.camera_y);
     clip(restore_.clip);
-    s_.text_font(restore_.font);
+    s_.text->use(restore_.font);
   }
   Rect screen() const { return bounds_; }
   bool mono() const { return mono_; }
   const Theme &theme() const { return style_; }
   void fill(Rect r, uint8_t color) const {
     r = intersect(bounds_,r);
-    if (!empty(r)) s_.gfx_fill_rect(r.x,r.y,r.w,r.h,color);
+    if (!empty(r)) s_.gfx->fill_rect(r.x,r.y,r.w,r.h,color);
   }
   void outline(Rect r, uint8_t color) const {
-    if (!empty(intersect(bounds_,r))) s_.gfx_rect(r.x,r.y,r.w,r.h,color);
+    if (!empty(intersect(bounds_,r))) s_.gfx->rect(r.x,r.y,r.w,r.h,color);
   }
   void panel(Rect r, bool edge = true) const {
     fill(r,style_.surface);
@@ -84,11 +90,11 @@ class Painter {
     if (!text || !*text) return;
     clipped(r,[&] {
       const bool large = size == Text::Title && !mono_;
-      s_.text_font(large ? ARC_FONT_MAIN : ARC_FONT_SMALL);
+      s_.text->use(large ? ARC_FONT_MAIN : ARC_FONT_SMALL);
       // text_draw aligns around x; in this API it is not a bounding-box origin.
       const int x = align == ARC_ALIGN_CENTER ? r.x+r.w/2 :
                     align == ARC_ALIGN_RIGHT ? r.x+r.w : r.x;
-      s_.text_draw(text,x,r.y,color < 0 ? style_.fg : uint32_t(color),align);
+      s_.text->draw(text,x,r.y,color < 0 ? style_.fg : uint32_t(color),align);
     });
   }
   void image(Rect r, const Image &asset) const {
@@ -96,7 +102,7 @@ class Painter {
     if (!sprite || !sprite->w || !sprite->h) return;
     clipped(r,[&] {
       const int x = r.x+(r.w-int(sprite->w))/2, y = r.y+(r.h-int(sprite->h))/2;
-      s_.gfx_draw(s_.gfx_image(sprite),0,x,y,0);
+      s_.gfx->draw(s_.gfx->image(sprite),0,x,y,0);
     });
   }
   void icon(Rect r, Icon icon, int color = -1) const {
@@ -113,7 +119,7 @@ class Painter {
     for (int y=0;y<7;y++) for (int x=0;x<7;x++) {
       const int px=ox+x, py=oy+y;
       if ((masks[id][y] & (1u<<(6-x))) && px>=cl.x && px<cl.x+cl.w && py>=cl.y && py<cl.y+cl.h)
-        s_.gfx_pixel(px,py,color < 0 ? style_.accent : uint32_t(color));
+        s_.gfx->pixel(px,py,color < 0 ? style_.accent : uint32_t(color));
     }
   }
   void button(Rect r, const char *text, bool focused = false, bool enabled = true) const {
@@ -150,8 +156,8 @@ class Painter {
 
 struct Input {
   uint32_t down = 0, edge = 0, repeated = 0;
-  static Input read(const SystemApi &s) {
-    return {s.buttons_held(),s.buttons_pressed(),s.buttons_repeat()};
+  static Input read(const ArcSys &s) {
+    return {s.input->held(),s.input->pressed(),s.input->repeat()};
   }
   bool press(uint32_t mask) const { return (edge & mask) != 0; }
   int axis(uint32_t neg, uint32_t pos) const {

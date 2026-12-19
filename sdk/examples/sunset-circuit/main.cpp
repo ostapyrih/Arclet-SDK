@@ -125,9 +125,9 @@ void car(int x, int steer, bool braking) {
 }
 }  // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
+extern "C" int game_main(const ArcSys *sys) {
   if (!available() || !canvas()) {
-    sys->log("Sunset Circuit needs a colour display with the 3D driver");
+    sys->core->log("Sunset Circuit needs a colour display with the 3D driver");
     return 0;
   }
   colors[0].texture = texture(paint);
@@ -136,7 +136,7 @@ extern "C" int game_main(const SystemApi *sys) {
   sign.vertex_count = 8, sign.face_count = 12, sign.material_count = 2;
   const int32_t signMesh = mesh(sign);
   if (colors[0].texture < 0 || signMesh < 0) {
-    sys->log("Sunset Circuit: no memory for its resources");
+    sys->core->log("Sunset Circuit: no memory for its resources");
     return -1;
   }
   arc::frameRate(30);
@@ -160,11 +160,11 @@ extern "C" int game_main(const SystemApi *sys) {
     if (!reported) {  // the driver has its buffers after the first frame
       reported = true;
       ArcMemoryStats stats{};
-      sys->memory_stats(&stats);
+      sys->memory->stats(&stats);
       char report[96];
       snprintf(report, sizeof report, "3D: game heap with the driver's buffers: %u internal, %u external bytes",
                unsigned(stats.internal.used), unsigned(stats.external.used));
-      sys->log(report);
+      sys->core->log(report);
     }
 
     char kmh[16];

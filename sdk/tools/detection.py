@@ -1,10 +1,9 @@
 """Local linked-code evidence, never authority to grant access or require hardware."""
 from arclet_compat import BUTTONS, named
 
-# Other observed SDK calls are hints only. In particular, even optional network,
-# match and local bits affect the OS permission / session paths.
-OPTIONAL = {"audio", "rumble"}
-OBSERVED = OPTIONAL | {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services", "cloud_database", "cloud_files", "matchmaking", "runtime_instances"}
+# Observed SDK calls are hints only: they never grant a permission or require hardware.
+OBSERVED = {"dynamic", "networkStatus", "local", "match", "sessions", "achievement", "services", "cloud_database",
+            "cloud_files", "matchmaking", "runtime_instances"}
 
 
 def linked_usage(symbols, text_index):
@@ -26,17 +25,14 @@ def linked_usage(symbols, text_index):
 
 
 def with_usage(meta, by_target):
-    """Union just this package's targets. The source manifest stays untouched."""
-    from compatibility import capabilities
-    capabilities(meta, meta.get("type") == "arduboy")  # never normalize away invalid declarations
+    """Add the buttons the linked code reads to uses.buttons. The source manifest stays untouched."""
+    from compatibility import requirements
+    requirements(meta)  # never normalize away invalid declarations
     optional = dict(meta.get("uses", {}))
     buttons = 0
-    features = set()
-    for calls, mask in by_target.values():
+    for _, mask in by_target.values():
         buttons |= mask
-        features.update(calls & OPTIONAL)
-    optional["buttons"] = optional.get("buttons", []) + named(buttons, BUTTONS)
-    optional["features"] = optional.get("features", []) + sorted(features)
+    optional["buttons"] = optional.get("buttons", []) + named(buttons & ~0x3f, BUTTONS)
     return {**meta, "uses": optional}
 
 
@@ -80,7 +76,8 @@ def server_exports(wasm):
 
 
 def report(meta, by_target, info, layout, wasm):
-    """Describe provenance at build time; arclet inspect reads the actual signed masks."""
+    """Describe provenance at build time; arclet inspect reads the signed manifest."""
+    from arclet_compat import summary
     from services import inferred, flags
 
     def names(values):
@@ -90,41 +87,22 @@ def report(meta, by_target, info, layout, wasm):
         labels = (calls - {"dynamic"}) | set(named(mask, BUTTONS))
         print(f"  Linked SDK calls ({target}, {layout}): {names(labels)}")
     calls = set().union(*(entry[0] for entry in by_target.values()))
-    manual = meta.get("uses", {})
-    declared_buttons = set(manual.get("buttons", []))
-    if "core" in declared_buttons:
-        declared_buttons.update(("dpad", "a", "b"))
-    if "dpad" in declared_buttons:
-        declared_buttons.update(("up", "down", "left", "right"))
-    added_buttons = set(info["uses"]["buttons"]) - declared_buttons
-    added_features = (set(info["uses"]["features"]) & OPTIONAL) - set(manual.get("features", []))
-    if added_buttons or added_features:
-        print(f"  Auto-added optional: {names(added_buttons | added_features)}")
     if "dynamic" in calls:
         print("  Dynamic button mask: declare additional buttons in game.json.")
-    declared = set(info["requires"]["features"] + info["uses"]["features"])
-    access = (calls & {"local", "match", "sessions"}) - declared
-    if "world" in meta:
-        access.discard("sessions")  # world clients also use the Sessions helper
-    if "networkStatus" in calls and "net" not in declared:
+    listed = set(info["interfaces"])
+    access = {"local": "local", "match": "online", "sessions": "online", "cloud_database": "database",
+              "cloud_files": "files"}
+    missing = {call for call, iface in access.items() if call in calls and iface not in listed}
+    if "networkStatus" in calls and "net" not in listed:
         print("  Network status checked; this does not authorize net or add hosts.")
-    if access:
-        print(f"  Check game.json policy for {names(access)}; no permissions inferred.")
+    if missing:
+        print(f"  Check game.json for {names(missing)}: the calls are linked, the interface is not listed.")
     if wasm is not None:
         exports = server_exports(wasm)
         print("  WASM function exports: " + ("unknown" if exports is None else names(exports)))
-    if "sessions" in meta or "world" in meta or wasm is not None:
-        policies = [name for name in ("server", "sessions", "world") if name in meta]
-        print(f"  Derived policy: {names(policies)} (game.json + segments)")
     defaults, overrides = inferred(meta), flags(meta.get("services", {}))
     if defaults or overrides:
         enabled = [key for key, on in {**defaults, **overrides}.items() if on]
         print(f"  SDK service flags: {names(enabled)}; explicit overrides: {names(overrides)} (not permissions)")
-    sources = [key + ": " + ("game.json" if key in meta else "default")
-               for key in ("display", "requires", "ram", "ram_wanted")]
-    print("  " + "; ".join(sources) + ". Direct SystemApi usage is not inferred.")
-
-def linked_session_control(by_target):
-    """These calls share Sessions permissions, but require newer firmware."""
-    calls = set().union(*(entry[0] for entry in by_target.values()))
-    return bool(calls & {"matchmaking", "runtime_instances"})
+    for line in summary(info).splitlines():
+        print("  " + line.strip())

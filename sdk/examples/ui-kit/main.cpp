@@ -173,11 +173,11 @@ struct Game {
 };
 } // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool small=sys->display_class()==ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(small ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
-  sys->gfx_palette(0,courier_palette_count,courier_palette);
-  if (small) sys->gfx_mono_map(monoLevels);
+extern "C" int game_main(const ArcSys *sys) {
+  const bool small = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
+  sys->gfx->palette(0,courier_palette_count,courier_palette);
+  if (small) sys->gfx->mono_map(monoLevels);
   Game game;
   while (arc::running()) {
     arc::nextFrame();

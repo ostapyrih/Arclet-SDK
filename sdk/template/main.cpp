@@ -6,10 +6,10 @@
 
 #include "assets.h"  // made from assets.json by the asset converter
 
-extern "C" int game_main(const SystemApi *sys) {
+extern "C" int game_main(const ArcSys *sys) {
   // Colour canvas 160x120 on colour consoles, 128x64 mono (dithered) on mono ones.
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16) != 0) return -1;
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   const int W = arc::width(), H = arc::height(), ground = H - 10;
   arc::frameRate(30);
 

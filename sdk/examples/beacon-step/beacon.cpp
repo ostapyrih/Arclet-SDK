@@ -57,12 +57,12 @@ struct Round {
 };
 }  // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  const bool uk = sys->language() == ARC_LANG_UK;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
-  sys->gfx_palette(0, 16, palette);
-  if (mono) sys->gfx_mono_map(mono_levels);
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  const bool uk = sys->core->language() == ARC_LANG_UK;
+  if (arc::openCanvas() != 0) return -1;
+  sys->gfx->palette(0, 16, palette);
+  if (mono) sys->gfx->mono_map(mono_levels);
   makeMap();
   arc::frameRate(30);
   const int width = arc::width(), height = arc::height();
@@ -92,10 +92,10 @@ extern "C" int game_main(const SystemApi *sys) {
       // No down input or positive Y step is needed to tell if we left a ledge.
       const MoveResult step = round.motion.stepContacts(world, p, direction * 108, round.vy, dt, solid);
       const uint8_t new_hits = step.hit & ~round.last_hit;
-      if (new_hits & ContactCeiling) sys->log("Beacon Step: ceiling");
-      if (new_hits & (ContactLeft | ContactRight)) sys->log("Beacon Step: wall");
-      if (on_floor && !step.grounded() && !jumped) sys->log("Beacon Step: walked off ledge");
-      if (!on_floor && step.grounded()) sys->log("Beacon Step: landed");
+      if (new_hits & ContactCeiling) sys->core->log("Beacon Step: ceiling");
+      if (new_hits & (ContactLeft | ContactRight)) sys->core->log("Beacon Step: wall");
+      if (on_floor && !step.grounded() && !jumped) sys->core->log("Beacon Step: walked off ledge");
+      if (!on_floor && step.grounded()) sys->core->log("Beacon Step: landed");
       round.last_hit = step.hit;
       if (step.hit & (ContactCeiling | ContactFloor)) round.vy = round.gravity_tail = 0;
       on_floor = step.grounded();
@@ -104,7 +104,7 @@ extern "C" int game_main(const SystemApi *sys) {
       else if (on_floor) round.walk.reset();
       if (p.x >= goal && on_floor) {
         round.won = true;
-        sys->log("Beacon Step: reached beacon");
+        sys->core->log("Beacon Step: reached beacon");
       }
     }
     const Camera camera = follow(world, p, width, height);

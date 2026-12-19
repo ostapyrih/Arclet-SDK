@@ -3,8 +3,8 @@
 // back here; the system stops those after a grace period (os/kernel/runner.cpp).
 #include <Arduino.h>
 
-extern "C" int game_main(const SystemApi *sys) {
+extern "C" int game_main(const ArcSys *sys) {
   setup();
-  while (!sys->should_exit()) loop();
+  while (!sys->core->should_exit()) loop();
   return 0;
 }

@@ -13,12 +13,12 @@ ArduboyTones::ArduboyTones(bool (*outEnable)()) { g_out_enable = outEnable; }
 
 static void playBuf(uint8_t pairs, const uint16_t *src) {
   ARCLET_MARK_USE(audio);
-  if (!enabled()) return arc_sys->tone_stop();
+  if (!enabled()) return arc_sys->audio->tone_stop();
   g_cur ^= 1;
   uint16_t *b = g_buf[g_cur];
   for (uint8_t i = 0; i < pairs * 2; i++) b[i] = src[i];
   b[pairs * 2] = TONES_END;
-  arc_sys->tone_sequence(b);
+  arc_sys->audio->tone_sequence(b);
 }
 
 void ArduboyTones::tone(uint16_t freq, uint16_t dur) {
@@ -35,10 +35,10 @@ void ArduboyTones::tone(uint16_t f1, uint16_t d1, uint16_t f2, uint16_t d2, uint
 }
 void ArduboyTones::tones(const uint16_t *t) {
   ARCLET_MARK_USE(audio);
-  if (enabled()) arc_sys->tone_sequence(t);
-  else arc_sys->tone_stop();
+  if (enabled()) arc_sys->audio->tone_sequence(t);
+  else arc_sys->audio->tone_stop();
 }
 void ArduboyTones::tonesInRAM(uint16_t *t) { tones(t); }
-void ArduboyTones::noTone() { arc_sys->tone_stop(); }
+void ArduboyTones::noTone() { arc_sys->audio->tone_stop(); }
 void ArduboyTones::volumeMode(uint8_t) {}
-bool ArduboyTones::playing() { return arc_sys->tone_playing(); }
+bool ArduboyTones::playing() { return arc_sys->audio->tone_playing(); }

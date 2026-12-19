@@ -1,5 +1,5 @@
 // Arduino API subset for Arclet modules: what Arduboy games actually use.
-// Everything goes through SystemApi; there is no direct hardware access.
+// Everything goes through ArcSys; there is no direct hardware access.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -75,7 +75,7 @@ extern "C" {
 #endif
 
 // Set by the module runtime before the sketch starts.
-extern const SystemApi *arc_sys;
+extern const ArcSys *arc_sys;
 
 unsigned long millis(void);
 unsigned long micros(void);

@@ -38,19 +38,19 @@ static const char *const kText[] = {
 };
 static const ArcStrings kStrings = {2, kText};
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16) != 0) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   for (int i = 0; i < 40; i++) { kMap[i] = 0; kMap[40 + i] = 1; }
   if (mono) {
     // Mono look chosen by hand (0 black .. 16 white) instead of luminance:
     // bricks solid with black mortar, grass half-tone, red ball solid.
     static const uint8_t kMono[16] = {0, 0, 8, 4, 16, 0, 16, 16, 16, 16, 16, 8, 8, 8, 16, 16};
-    sys->gfx_mono_map(kMono);
+    sys->gfx->mono_map(kMono);
   }
   const int W = arc::width(), H = arc::height();
   arc::frameRate(30);
-  sys->set_repeat(300, 80);
+  sys->input->set_repeat(300, 80);
 
   uint32_t launches = 0;
   arc::saveRead("launches", launches);
@@ -62,13 +62,13 @@ extern "C" int game_main(const SystemApi *sys) {
   uint32_t worst_ms = 0;
   while (arc::running()) {
     const uint32_t dt = arc::nextFrame();
-    if (sys->frame_count() > 30 && dt > worst_ms) worst_ms = dt;
+    if (sys->core->frame_count() > 30 && dt > worst_ms) worst_ms = dt;
     if (arc::held(ARC_BTN_LEFT)) { x--; flip = true; }
     if (arc::held(ARC_BTN_RIGHT)) { x++; flip = false; }
     if (arc::pressed(ARC_BTN_A)) arc::note(1, ARC_WAVE_SQUARE, 880, 12, 80);
     if (arc::pressed(ARC_BTN_B)) {
       music = !music;
-      if (music) arc::music(kSong); else sys->music_stop();
+      if (music) arc::music(kSong); else sys->audio->music_stop();
     }
     scroll++;
 
@@ -91,10 +91,10 @@ extern "C" int game_main(const SystemApi *sys) {
     arc::draw(kHero, (scroll / 8) & 1, x, H - 24, flip ? ARC_FLIP_X : 0);
     arc::endFrame();
 
-    if (sys->frame_count() % 150 == 0) {
+    if (sys->core->frame_count() % 150 == 0) {
       char m[40];
       snprintf(m, sizeof m, "worst frame %u ms", unsigned(worst_ms));
-      sys->log(m);
+      sys->core->log(m);
     }
   }
   return int(launches);

@@ -8,14 +8,14 @@
 namespace {
 const char *kMotdUrl = "https://ostapyrih.github.io/Arclet-Store/motd.txt";
 
-bool uk() { return arc::sys().language() == ARC_LANG_UK; }
+bool uk() { return arc::sys().core->language() == ARC_LANG_UK; }
 const char *T(const char *en, const char *ua) { return uk() ? ua : en; }
 
 char motd[512];
 char note[64];
 
 void loadCached() {
-  const int32_t n = arc::sys().content_load("motd.txt", 0, motd, sizeof motd - 1);
+  const int32_t n = arc::sys().net->content_load("motd.txt", 0, motd, sizeof motd - 1);
   motd[n > 0 ? n : 0] = 0;
 }
 
@@ -23,11 +23,11 @@ void loadCached() {
 void fetch() {
   static char buf[sizeof motd];
   int32_t status = 0;
-  const int32_t n = arc::sys().http_get(kMotdUrl, buf, sizeof buf - 1, &status);
+  const int32_t n = arc::sys().net->http_get(kMotdUrl, buf, sizeof buf - 1, &status);
   if (n >= 0) {
     buf[n] = 0;
     memcpy(motd, buf, size_t(n) + 1);
-    arc::sys().content_save("motd.txt", motd, uint32_t(n));
+    arc::sys().net->content_save("motd.txt", motd, uint32_t(n));
     snprintf(note, sizeof note, "%s", T("Updated.", "Оновлено."));
   } else if (n == ARC_NET_EDENIED) {
     snprintf(note, sizeof note, "%s", T("Not allowed online.", "Без дозволу на інтернет."));
@@ -48,16 +48,16 @@ const char *netText(int s) {
 }
 }  // namespace
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16) != 0) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   const int W = arc::width(), H = arc::height();
   const uint32_t fg = 7, bg = mono ? 0 : 1, accent = mono ? 7 : 10, dim = mono ? 7 : 6;
   arc::frameRate(10);
   int tz = 2;  // hours from UTC; Kyiv in winter
   arc::saveRead("tz", tz);
   loadCached();
-  bool want_fetch = sys->net_status() == ARC_NET_ONLINE && !motd[0];
+  bool want_fetch = sys->net->status() == ARC_NET_ONLINE && !motd[0];
 
   while (arc::running()) {
     arc::nextFrame();
@@ -65,7 +65,7 @@ extern "C" int game_main(const SystemApi *sys) {
     if (arc::pressed(ARC_BTN_RIGHT) && tz < 14) tz++, arc::saveWrite("tz", tz);
     if (arc::pressed(ARC_BTN_A)) want_fetch = true;
 
-    const uint32_t now = sys->time_unix();
+    const uint32_t now = sys->net->time_unix();
     char clock[16], zone[16];
     if (now) {
       const uint32_t t = uint32_t(int64_t(now) + tz * 3600) % 86400;
@@ -80,7 +80,7 @@ extern "C" int game_main(const SystemApi *sys) {
     arc::text(clock, W / 2, mono ? 2 : 10, accent, ARC_ALIGN_CENTER);
     arc::font(ARC_FONT_SMALL);
     char line[64];
-    snprintf(line, sizeof line, "%s  %s", zone, netText(sys->net_status()));
+    snprintf(line, sizeof line, "%s  %s", zone, netText(sys->net->status()));
     arc::text(line, W / 2, mono ? 20 : 30, dim, ARC_ALIGN_CENTER);
     arc::font(ARC_FONT_MAIN);
     const int my = mono ? 28 : 44;
@@ -91,7 +91,7 @@ extern "C" int game_main(const SystemApi *sys) {
       want_fetch = false;
       continue;
     }
-    sys->text_box(motd[0] ? motd : T("A: get the message of the day", "A: отримати повідомлення дня"), 3, my, W - 6,
+    sys->text->box(motd[0] ? motd : T("A: get the message of the day", "A: отримати повідомлення дня"), 3, my, W - 6,
                   fg, ARC_ALIGN_CENTER);
     if (note[0]) {
       arc::font(ARC_FONT_SMALL);

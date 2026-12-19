@@ -1,9 +1,9 @@
 #include "achievements.h"
 #include <stdio.h>
 
-extern "C" int game_main(const SystemApi *sys) {
-  const bool mono = sys->display_class() == ARC_DISPLAY_MONO;
-  if (sys->gfx_begin(mono ? ARC_GFX_MONO : ARC_GFX_COLOR16)) return -1;
+extern "C" int game_main(const ArcSys *sys) {
+  const bool mono = arc::monoPanel();
+  if (arc::openCanvas() != 0) return -1;
   arc::frameRate(30);
   int taps = 0;
   arc::saveRead("taps", taps);

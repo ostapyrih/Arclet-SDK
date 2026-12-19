@@ -1,9 +1,7 @@
 #pragma once
 #include <arclet/local.h>
 
-// 21 through 23 are reserved for the retired standalone Worlds service.
-// Queue requests reuse the Session frame; append a NUL-terminated ticket
-// after ArcSessionRequest (65 bytes). No existing struct or opcode moves.
+// Queue requests: ArcSessionRequest, then a NUL-terminated ticket (65 bytes).
 enum { ARC_QUEUE_JOIN = 24, ARC_QUEUE_POLL, ARC_QUEUE_CANCEL };
 enum { ARC_QUEUE_WAITING = 1, ARC_QUEUE_ASSIGNED, ARC_QUEUE_CANCELLED,
        ARC_QUEUE_DISABLED, ARC_QUEUE_EXPIRED, ARC_QUEUE_ENDED };
