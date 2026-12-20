@@ -7,10 +7,10 @@ namespace arc::detail {
 // The client behind arc::Database and arc::Files: one active request per game. Call poll()
 // from ticks, never wait on the radio. The OS copies uploads before begin returns; read
 // into your own buffers.
-template <class Self, const ArcCloudApi *ArcSys::*Api, uint32_t MaxBytes, uint32_t MinPut>
+template <class Self, const ArcCloudApi *ArcSys::*Api, uint32_t MaxBytes, uint32_t MinPut, class Result = ArcDatabaseResult>
 class CloudClient {
  public:
-  ArcDatabaseResult result{};
+  Result result{};
   CloudClient() = default;
   CloudClient(const CloudClient &) = delete;
   CloudClient &operator=(const CloudClient &) = delete;
@@ -30,9 +30,11 @@ class CloudClient {
     if (!code) return 0;
     state_ = Idle;
     if (code != 200 && code != 204) return code;
-    result = r;
+    result = {r.revision, r.schema, r.length, 0};
+    if constexpr (MaxBytes > 65535) result.length |= uint32_t(r.reserved) << 16;
+    else if (r.reserved) { api()->cancel(); return ARC_DATABASE_PROTOCOL; }
     const bool removed = code == 204 && method_ == ARC_DATABASE_DELETE;
-    if (result.reserved || result.length > MaxBytes || (!removed && (!result.schema || !result.revision)) ||
+    if ((code != 200 && r.reserved) || result.length > MaxBytes || (!removed && (!result.schema || !result.revision)) ||
         (removed && (result.schema || result.revision)) || (code == 200) != (result.length != 0)) {
       api()->cancel();
       return ARC_DATABASE_PROTOCOL;
@@ -60,11 +62,11 @@ class CloudClient {
 
  protected:
   int32_t begin(uint8_t method, const char *collection, const char *key, uint32_t schema, uint64_t revision,
-                const void *data, size_t len) {
+                const void *data, size_t len, bool streaming = false) {
     Self::mark();
     if (!available()) return ARC_DATABASE_UNAVAILABLE;
     if (state_ != Idle) return ARC_DATABASE_BUSY;
-    if (len > MaxBytes || (method == ARC_DATABASE_PUT && (!data || len < MinPut)) ||
+    if (len > MaxBytes || (method == ARC_DATABASE_PUT && ((!data && !streaming) || len < MinPut)) ||
         (method != ARC_DATABASE_GET && !schema) || (method == ARC_DATABASE_DELETE && !revision))
       return ARC_DATABASE_INVALID;
     ArcDatabaseRequest request{};
@@ -72,23 +74,39 @@ class CloudClient {
     request.schema = schema;
     request.revision = revision;
     request.length = uint16_t(len);
+    if constexpr (MaxBytes > 65535) {
+      if (method == ARC_DATABASE_GET || len > 4096) request.reserved = uint8_t(1 + (len >> 16));
+    }
     if (!copy(request.collection, collection) || !copy(request.key, key)) return ARC_DATABASE_INVALID;
     result = {};
     offset_ = 0;
     method_ = method;
-    if (const auto status = api()->begin(&request)) return status;
-    state_ = Waiting;
-    if (len) {
-      if (const auto status = api()->write(0, data, uint32_t(len))) {
-        cancel();
-        return status;
-      }
+    auto status = api()->begin(&request);
+    // Older OS versions reject the extended header before scheduling any I/O.
+    if (status == ARC_DATABASE_INVALID && method == ARC_DATABASE_GET && request.reserved) {
+      request.reserved = 0;
+      status = api()->begin(&request);
     }
+    if (status) return status;
+    remaining_ = uint32_t(len);
+    state_ = len ? Writing : Waiting;
+    return len && !streaming ? append(data, len) : 0;
+  }
+  int32_t append(const void *data, size_t len) {
+    if (state_ != Writing || !data || !len || len > remaining_) return ARC_DATABASE_INVALID;
+    if (const auto status = api()->write(offset_, data, uint32_t(len))) {
+      cancel();
+      return status;
+    }
+    offset_ += uint32_t(len);
+    remaining_ -= uint32_t(len);
+    if (!remaining_) state_ = Waiting;
     return 0;
   }
 
  private:
-  enum State : uint8_t { Idle, Waiting, Reading };
+  enum State : uint8_t { Idle, Writing, Waiting, Reading };
+  uint32_t remaining_ = 0;
   State state_ = Idle;
   uint32_t offset_ = 0;
   uint8_t method_ = 0;

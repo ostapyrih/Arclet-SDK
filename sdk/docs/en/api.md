@@ -394,3 +394,28 @@ linked call to either API raises the signed package floor to Arclet OS
 Managed instance keys are developer-chosen strings; the game owns any
 persistent state. A transfer keeps the old connection until the target
 accepts the new one. See the [Network guide](https://github.com/ostapyrih/Arclet-Network/blob/main/docs/runtime-instances.md).
+
+## Cloud Files streams
+
+Declare `cloud-files` and include `<arclet/files.h>`. Enable Files and
+choose a collection policy in Network. The developer can set
+`validate.file.maxBytes` up to the service ceiling of 8 MiB per file.
+The collection quota is 64 MiB. Database documents keep their own 4 KiB limit.
+
+For a file in memory use `files.put(collection,key,schema,revision,data,size)`.
+For a stream, start with `files.beginPut(collection,key,schema,revision,totalBytes)`.
+Supply exactly that many bytes in order with `files.write(chunk,count)`.
+Reuse the buffer after each successful call. A zero return denotes acceptance.
+Call `poll()` from game ticks after the last write. Expect 204 and save
+`files.result.revision`. Use revision 0 for creation. A stale revision yields 409.
+
+Start a download with `files.get(collection,key)`. After `poll()` returns 200,
+read `files.result.length` bytes using repeated `files.read(buffer,capacity)`.
+Each positive result is the number of bytes copied. Use a small reusable buffer
+and call `files.cancel()` to abandon a transfer. A server write may already
+have committed. Use `erase(collection,key,schema,revision)` to delete.
+
+Files larger than 4096 bytes require a streaming firmware build. The console
+stages them on mounted SD or internal storage with sufficient free space.
+Small transfers also work on earlier firmware. Rebuild with the streaming SDK
+to use the wider result length and incremental writes. See `examples/files-demo`.
