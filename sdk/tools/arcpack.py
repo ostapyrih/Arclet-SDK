@@ -289,7 +289,7 @@ def pack_manifest(name, meta_path, ram):
 
 
 def manifest_with_policy(name, meta_path, ram, abi=None, game=False):
-    meta = json.load(open(meta_path)) if meta_path else {}
+    meta = json.load(open(meta_path, encoding="utf-8")) if meta_path else {}
     return _manifest(name, meta, ram, abi or read_abi(), game)
 
 

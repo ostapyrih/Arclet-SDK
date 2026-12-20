@@ -76,10 +76,15 @@ def cert(root_key, publisher_pub, name, out):
 
 def dev_key():
     # A CLI and a Studio build can both be the first build on this machine.
-    import fcntl
     os.makedirs(KEYS, mode=0o700, exist_ok=True)
     with open(os.path.join(KEYS, ".dev.lock"), "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
         return new("dev")
 
 

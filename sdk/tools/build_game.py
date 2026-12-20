@@ -93,7 +93,7 @@ def ino_to_cpp(ino_files, out_dir):
 
 def load_meta(game_dir):
     path = os.path.join(game_dir, "game.json")
-    return json.load(open(path)) if os.path.exists(path) else {}
+    return json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
 
 
 def resource_path(game_dir, meta):
@@ -149,7 +149,7 @@ def prepare_project(project):
     """Common native and host input plan, within a unique build directory."""
     game_dir = os.path.abspath(project)
     meta_path = os.path.join(game_dir, "game.json")
-    meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+    meta = json.load(open(meta_path, encoding="utf-8")) if os.path.exists(meta_path) else {}
     game_id = meta.get("id", os.path.basename(game_dir.rstrip("/")))
     kind = meta.get("type", "native")
     if not isinstance(game_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,26}", game_id):
@@ -198,7 +198,7 @@ def prepare_project(project):
 def main():
     arches = ARCH_TOOLCHAINS
     for arch, prefix in arches.items():
-        if not os.path.exists(prefix + "gcc"):
+        if not shutil.which(prefix + "gcc"):
             sys.exit(f"Missing {arch} compiler. Set ARCLET_TOOLCHAIN to the Espressif Xtensa bin directory.")
     game_dir, meta_path, meta, game_id, kind, src_dir, obj_dir, incs, sources = prepare_project(sys.argv[1])
     sources += sorted(glob.glob(os.path.join(ROOT, "sdk", "runtime", "*.c*")))
