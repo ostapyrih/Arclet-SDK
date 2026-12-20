@@ -1,0 +1,7 @@
+# The ABI manifest and SDK payload pin exact bytes across host platforms.
+* text=auto eol=lf
+*.png -text
+*.bin -text
+*.wav -text
+*.ttf -text
+*.wasm -text
