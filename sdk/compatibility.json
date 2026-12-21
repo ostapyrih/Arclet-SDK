@@ -2,6 +2,10 @@
   "schema": 2,
   "abi": "1.0",
   "base": "0.2.0",
+  "game_admission": {
+    "preferred_sdk": "0.2.0",
+    "supported_sdks": ["0.2.0", "0.2.1"]
+  },
   "note": "First Arclet OS of each interface version. Add a row when an OS adds a minor; update surface with the headers.",
   "surface": {
     "engine/include/arclet/abi.h": "761729994afb43b1883cba54316f223480af2534ba549502a11a33a1564b6b57",

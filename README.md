@@ -158,3 +158,21 @@ games pin in `game.json` has its own. They can differ:
 There is no `v0.1.2` tag and no SDK payload 0.1.1 or 0.1.4. The manager's built-in release
 catalog maps each payload version to its original asset and checksum. Future
 manager updates do not replace that asset or move the tag.
+
+
+### SDK admission policy for game uploads
+
+Edit the accepted game SDK versions only in `sdk/compatibility.json` under
+`game_admission`. Native ABI, base OS and required-interface versions are
+read from the same file. Regenerate the build-time copies before changing any
+consumer:
+
+```sh
+python tools/export_game_admission.py --cli ../Arclet-CLI --network ../Arclet-Network --store ../Arclet-Store
+python tools/export_game_admission.py --check --cli ../Arclet-CLI --network ../Arclet-Network --store ../Arclet-Store
+```
+
+These files are generated, not independent policies. CLI, Network and Store
+read them locally, so admission never depends on a live SDK or GitHub fetch.
+For an end-to-end fixture from the real HTTP upload and review through a
+signed Store catalog, see `tests/integration_admission.py --help`.
