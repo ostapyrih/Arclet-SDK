@@ -286,12 +286,6 @@ def main():
              source, "-o", wasm])
         pack += ["--server", wasm]
     run(pack)
-    if meta.get("per_arch_download") and len(arches) > 1:
-        for arch in arches:
-            out = os.path.join(BUILD, "games", f"{game_id}.{arch}.arc")
-            elf = os.path.join(BUILD, "games", f"{game_id}.{arch}.elf")
-            run([*pack[:2], out, game_id, "--elf", f"{arch}={elf}",
-                 *pack[pack.index("--key"):]])
 
 
 if __name__ == "__main__":

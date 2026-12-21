@@ -88,11 +88,11 @@ class LinkedBuildTest(unittest.TestCase):
         self.pin = json.loads((ROOT / "sdk.json").read_bytes())["version"]
         sdk.install(self.pin, source=ROOT)
 
-    def test_per_arch_signed_packages_and_dead_helpers(self):
+    def test_per_target_signed_packages_and_dead_helpers(self):
         project = self.root / "probe"
         project.mkdir()
         meta = {"id": "probe", "sdk": self.pin, "requires": {"buttons": ["a"]},
-                "uses": {"buttons": ["l1"]}, "per_arch_download": True}
+                "uses": {"buttons": ["l1"]}}
         manifest = project / "game.json"
         manifest.write_text(json.dumps(meta))
         (project / "dead.cpp").write_text("""
@@ -113,10 +113,9 @@ extern "C" int game_main(const ArcSys *) {
 }
 """)
         game = sdk.Project.open(project)
-        package = game.build()
-        self.assertEqual(manifest.read_text(), json.dumps(meta))
-        for suffix, targets in (("", ["esp32", "esp32s3"]), (".esp32", ["esp32"]), (".esp32s3", ["esp32s3"])):
-            blob = package.with_name("probe" + suffix + ".arc").read_bytes()
+        for target, targets in ((None, ["esp32", "esp32s3"]), ("esp32", ["esp32"]), ("esp32s3", ["esp32s3"])):
+            blob = game.build(output=self.root / f"out-{target}", target=target).read_bytes()
+            self.assertEqual(manifest.read_text(), json.dumps(meta))
             info = arclet_compat.parse(blob, signed=True).info()
             self.assertEqual(info["arch"], targets)
             self.assertEqual(info["requires"]["actions"], ["confirm"])

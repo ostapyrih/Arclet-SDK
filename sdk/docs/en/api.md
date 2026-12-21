@@ -168,8 +168,7 @@ network is off and content is kept next to the saves.
 ## Publishing in the Store
 
 Create a [Developer Console](https://arclet.ostapyrih.com/developer/) project matching the ID in `game.json`.
-Run `arclet login` and `arclet upload games/my-game`, or upload a built `.arc` from Builds.
-Rebuild network games with the current SDK so the package hash covers the sessions policy.
+Run `arclet login` and `arclet upload games/my-game`. Arclet builds the sources for every console.
 
 Use Test build to send up to 2 MiB to your own console. Compare the first 12 SHA-512 characters and confirm within 30 minutes. This is a one-time offline run with temporary saves. Native code can access device memory, so only run trusted builds. For online tests create a project on a separate Development installation. Pass its URL with `--network` for login, upload and online, and register the version in the Development console.
 

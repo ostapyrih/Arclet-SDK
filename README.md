@@ -180,15 +180,11 @@ manager updates do not replace that asset or move the tag.
 
 Edit the accepted game SDK versions only in `sdk/compatibility.json` under
 `game_admission`. Native ABI, base OS and required-interface versions are
-read from the same file. Regenerate the build-time copies before changing any
-consumer:
+read from the same file. Then regenerate the copy that Arclet Network checks every
+built package with:
 
 ```sh
-python tools/export_game_admission.py --cli ../Arclet-CLI --network ../Arclet-Network --store ../Arclet-Store
-python tools/export_game_admission.py --check --cli ../Arclet-CLI --network ../Arclet-Network --store ../Arclet-Store
+python tools/export_game_admission.py --network ../Arclet-Network          # add --check to verify
 ```
 
-These files are generated, not independent policies. CLI, Network and Store
-read them locally, so admission never depends on a live SDK or GitHub fetch.
-For an end-to-end fixture from the real HTTP upload and review through a
-signed Store catalog, see `tests/integration_admission.py --help`.
+The copy is generated, so admission never depends on a live SDK or GitHub fetch.
