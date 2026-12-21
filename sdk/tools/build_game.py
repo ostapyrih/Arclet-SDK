@@ -200,6 +200,11 @@ def prepare_project(project):
 
 def main():
     arches = ARCH_TOOLCHAINS
+    if "--target" in sys.argv[2:]:
+        target = "".join(sys.argv[sys.argv.index("--target") + 1:][:1])
+        if target not in arches:
+            sys.exit(f"build_game: unknown target {target!r}; expected one of {', '.join(arches)}")
+        arches = {target: arches[target]}
     for arch, prefix in arches.items():
         if not shutil.which(prefix + "gcc"):
             sys.exit(f"Missing {arch} compiler. Set ARCLET_TOOLCHAIN to the Espressif Xtensa bin directory.")
@@ -281,7 +286,7 @@ def main():
              source, "-o", wasm])
         pack += ["--server", wasm]
     run(pack)
-    if meta.get("per_arch_download"):
+    if meta.get("per_arch_download") and len(arches) > 1:
         for arch in arches:
             out = os.path.join(BUILD, "games", f"{game_id}.{arch}.arc")
             elf = os.path.join(BUILD, "games", f"{game_id}.{arch}.elf")

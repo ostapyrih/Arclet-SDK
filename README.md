@@ -38,6 +38,22 @@ compilers. WASM projects also require clang++ with wasm32; Arduboy uses patch.
 The payload version is in [sdk.json](sdk.json). The [Game UI guide](https://ostapyrih.github.io/Arclet-Docs/ui/)
 covers the opt-in widgets and image conversion.
 
+## Source packages
+
+`arclet_sdk.bundle` writes the project as one `.arcb`: sources, manifest, assets and the
+SHA-256 of its pinned SDK. Equal sources give equal bytes and one `source_digest`.
+Build output, local test data (`studio/`), hidden files, keys and binaries stay out.
+
+```python
+from arclet_sdk import bundle
+package = bundle.export("jumper")            # package.digest
+package.write("jumper/build")                # jumper-0.1.0.arcb
+bundle.load("jumper-0.1.0.arcb").build("out", target="esp32s3")
+```
+
+An `.arcb` is for publishing, a console installs the `.arc` built from it. The server side
+is in progress (Arclet PLAN, 13.1). Libraries must be vendored inside the project.
+
 ## One project, one SDK
 
 The package installed by pip is the small **arclet-sdk-manager** Python API;
