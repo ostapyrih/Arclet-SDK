@@ -65,3 +65,21 @@ hardware limitations.
 ## SDL2
 
 The window needs SDL2 (`sdl2-config` on PATH): on macOS `brew install sdl2`, on Debian/Ubuntu `sudo apt install libsdl2-dev`. Without it the simulator builds headless only.
+
+## Local service examples
+
+Use Studio Core 0.2.3 and CLI 0.2.1 with the SDK 0.2.1 payload.
+Start `arclet serve --stdio` and open the example folder with
+`project.open`. These projects use temporary Local data without signing in.
+
+| Project in `sdk/examples` | What to check |
+| --- | --- |
+| `database-demo` | Read a document, write it, retry a stale revision and check a denied write. |
+| `files-demo` | Upload, verify and delete binary data. |
+| `achievements` | Tap A five times offline, reconnect and verify one unlock. |
+| `queue-demo` | Start with `players: [1, 2]`. A joins and B cancels. Join both players, exchange packets and leave with B. |
+| `runtime-demo` | Start with `service: "runtime"`. Check a repeated RPC, a refused transfer and a successful handoff. |
+| `profile-demo` | Call `profile.start` first. Use `service: "runtime"` and `players: [1, 2]` to locate the slow call on the first instance. |
+
+Runtime examples need Node.js, clang++ with wasm32 support and wasm-ld.
+See the [Studio protocol](https://github.com/ostapyrih/Arclet-Studio/blob/main/PROTOCOL.md) for complete requests.

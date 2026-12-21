@@ -66,3 +66,21 @@ SDL2. `--sd-card IMAGE` підключає FAT-образ із записом, �
 ## SDL2
 
 Вікно потребує SDL2 (`sdl2-config` у PATH): на macOS `brew install sdl2`, на Debian/Ubuntu `sudo apt install libsdl2-dev`. Без нього симулятор збирається лише в headless-режимі.
+
+## Приклади локальних сервісів
+
+Використовуй Studio Core 0.2.3, CLI 0.2.1 і SDK 0.2.1.
+Запусти `arclet serve --stdio` і відкрий папку прикладу через
+`project.open`. У Local ці ігри працюють із тимчасовими даними без входу в акаунт.
+
+| Проєкт у `sdk/examples` | Що перевірити |
+| --- | --- |
+| `database-demo` | Прочитай і запиши документ, повтори запис зі старою ревізією й перевір відмову за правилом. |
+| `files-demo` | Завантаж, звір і видали двійкові дані. |
+| `achievements` | Натисни A п’ять разів офлайн, віднови зв’язок і перевір одноразове розблокування. |
+| `queue-demo` | Вкажи `players: [1, 2]`. A ставить у чергу, B скасовує. Підключи обох гравців, обміняйся пакетами й вийди через B. |
+| `runtime-demo` | Вкажи `service: "runtime"`. Перевір повтор RPC, відмову в переході й успішну зміну інстансу. |
+| `profile-demo` | Спочатку виклич `profile.start`. Задай `service: "runtime"` і `players: [1, 2]`, щоб знайти повільний виклик на першому інстансі. |
+
+Для Runtime потрібні Node.js, clang++ із підтримкою wasm32 і wasm-ld.
+Повні запити є у [протоколі Studio](https://github.com/ostapyrih/Arclet-Studio/blob/main/PROTOCOL.md).
