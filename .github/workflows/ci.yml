@@ -45,4 +45,5 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the published SDK as Studio and the CLI do
-        run: python -c "import arclet_sdk as s; print(s.install_published(max(s.RELEASES, key=lambda v: [*map(int, v.split('.'))])))"
+        run: |
+          python -c "import arclet_sdk as s; print(s.install_published('0.2.1'))"
