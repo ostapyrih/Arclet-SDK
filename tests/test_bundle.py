@@ -105,7 +105,8 @@ class BundleTest(unittest.TestCase):
 
     def test_build_uses_only_the_pinned_payload(self):
         made = bundle.export(self.game)
-        self.assertFalse(bundle.published(made))
+        with patch.dict(sdk.RELEASES, clear=True):
+            self.assertFalse(bundle.published(made))
         with patch.dict(sdk.RELEASES, {self.pin: ("x", "", made.index["sdk"]["sha256"])}):
             self.assertTrue(bundle.published(made))
         with patch.object(sdk.Project, "build", return_value="package") as build:
