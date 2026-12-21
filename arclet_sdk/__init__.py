@@ -107,7 +107,9 @@ def _payload(source, staging):
         entry = source / item
         if entry.is_symlink() or source not in entry.resolve().parents:
             raise ValueError(f"Invalid SDK path: {item}")
-        for path in sorted(entry.rglob("*")) if entry.is_dir() else [entry]:
+        # Windows paths compare without case, so sort by the names themselves: the digest is the same everywhere.
+        found = sorted(entry.rglob("*"), key=lambda path: path.relative_to(source).parts) if entry.is_dir() else [entry]
+        for path in found:
             name = path.relative_to(source)
             if set(name.parts) & {"build", "__pycache__", ".git", ".venv", "dist"}:
                 continue

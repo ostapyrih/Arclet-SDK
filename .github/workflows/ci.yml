@@ -34,3 +34,15 @@ jobs:
           name: arclet-sdk-install
           path: dist/
           if-no-files-found: error
+
+  windows-install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the published SDK as Studio and the CLI do
+        run: python -c "import arclet_sdk as s; print(s.install_published(max(s.RELEASES, key=lambda v: [*map(int, v.split('.'))])))"

@@ -80,6 +80,12 @@ class ManagerTest(unittest.TestCase):
                 sdk.install(self.pin, archive=archive, archive_sha256=digest)
         self.assertFalse((self.sdk.parent / "escape").exists())
 
+    def test_payload_order_ignores_the_path_flavour(self):
+        # Windows sorts paths without case; the digest must not depend on it.
+        with patch.object(Path, "__lt__", lambda a, b: str(a).casefold() < str(b).casefold()):
+            loose = sdk._payload(ROOT, self.root / "loose")
+        self.assertEqual(loose, sdk._payload(ROOT, self.root / "exact"))
+
     def test_two_installers_share_an_immutable_version(self):
         with patch.dict(os.environ, ARCLET_HOME=str(self.root / "clean-cache")):
             with ThreadPoolExecutor(max_workers=2) as pool:
