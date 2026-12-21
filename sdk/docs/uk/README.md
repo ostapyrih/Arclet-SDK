@@ -66,3 +66,5 @@ SDK підписує пакети `.arc` за допомогою Ed25519. При
     ARCLET_SIGN_KEY=~/.arclet/keys/publishers/studio-x.key ARCLET_SIGN_CERT=studio-x.cert arclet build games/my-game
 
 Кожен `.arc` містить код для кожного підтримуваного чипа (ESP32, ESP32-S3; згодом RISC-V); `arclet build` збирає всі, а консоль завантажує свій.
+
+[Збери гру зі сценами й поведінкою на C++](scenes.md)

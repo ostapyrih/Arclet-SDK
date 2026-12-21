@@ -1,0 +1,13 @@
+{
+  "sdk": "0.2.1",
+  "id": "scene-run",
+  "name": {"en": "Scene Run", "uk": "Сцени"},
+  "type": "native",
+  "version": "0.1.0",
+  "author": "Arclet",
+  "display": ["color", "mono"],
+  "license": "MIT",
+  "requires": {"buttons": ["left", "right", "a", "b"]},
+  "genre": "demo",
+  "description": {"en": "Catch the badge.", "uk": "Спіймай значок."}
+}

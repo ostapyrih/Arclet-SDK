@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "start": "menu",
+  "assets": {"prize": "badge"},
+  "runtime": {
+    "spare": 1,
+    "metrics": true,
+    "scripts": {
+      "scripts/play.cpp": {
+        "type": "Player",
+        "fields": {"speed": "int", "enabled": "bool", "target": "object"}
+      },
+      "scripts/menu.cpp": {"type": "Menu", "fields": {}}
+    }
+  }
+}

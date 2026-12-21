@@ -178,6 +178,9 @@ def prepare_project(project):
         arcasset.build(game_dir, os.path.join(asset_dir, "assets.h"))
         incs.append("-I" + asset_dir)
     sources = sorted(glob.glob(os.path.join(src_dir, "*.c")) + glob.glob(os.path.join(src_dir, "*.cpp")))
+    if kind == "native":
+        import scene_build
+        sources.extend(scene_build.prepare(game_dir, obj_dir))
     add_3d(meta, sources)
     if kind == "arduboy":
         lib = prepare_arduboy2()

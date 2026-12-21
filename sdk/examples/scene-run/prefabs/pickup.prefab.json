@@ -1,0 +1,9 @@
+{
+  "schema": 1, "id": "pickup", "name": "Marker",
+  "objects": [
+    {"id": "hint", "name": "Hint", "components": [
+      {"id": "hint_position", "type": "Position2D", "x": 112, "y": 3},
+      {"id": "hint_icon", "type": "Sprite", "asset": "prize"}
+    ]}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1, "id": "level", "name": "Level",
+  "objects": [
+    {"id": "hero", "name": "Hero", "components": [
+      {"id": "start_pos", "type": "Position2D", "x": 12, "y": 32},
+      {"id": "control", "type": "Script", "source": "scripts/play.cpp",
+       "values": {"speed": 4, "enabled": true, "target": "goal"}},
+      {"id": "exit", "type": "Transition", "button": "b", "target": "menu"}
+    ]},
+    {"id": "goal", "name": "Goal", "components": [
+      {"id": "goal_pos", "type": "Position2D", "x": 88, "y": 32},
+      {"id": "icon", "type": "Sprite", "asset": "prize"}
+    ]},
+    {"id": "marker", "name": "Marker", "prefab": "pickup", "components": []}
+  ]
+}

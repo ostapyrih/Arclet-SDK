@@ -64,3 +64,5 @@ For local testing, you can certify a publisher key with your developer key. This
     ARCLET_SIGN_KEY=~/.arclet/keys/publishers/studio-x.key ARCLET_SIGN_CERT=studio-x.cert arclet build games/my-game
 
 Every `.arc` holds code for each supported chip (ESP32, ESP32-S3; RISC-V later); `arclet build` compiles them all and the console loads its own.
+
+[Build a game with scenes and C++ behaviours](scenes.md)
