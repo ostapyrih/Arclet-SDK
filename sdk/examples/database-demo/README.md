@@ -1,16 +1,29 @@
 # Cloud Database Demo
 
-This example uses the normal Arclet SDK, not a firmware diagnostic. It displays the
-real result on the console. Press **A** to read an existing revision, compare-and-set
-a JSON object larger than one console packet, then read the exact bytes and
-verify the result on screen. **B** cancels the caller's request; a write already
-accepted by the server can still be committed. A conflict is visible and never
-retried automatically.
+This example uses the normal Arclet SDK, not a firmware diagnostic. It runs the
+same sequence in Studio Local and in a real Development build and stops at the
+first unexpected status, showing the step and the code.
+
+| Button | Sequence | Expected |
+| --- | --- | --- |
+| **A**, private | create, read, update, write with the old revision, read, delete, read | 204, 200, 204, 409, 200, 204, 404 |
+| **B**, shared | read, write with the current revision, read again | 200, 403, 200 |
+
+**Private OK** and **Shared OK** mean that every status, revision and byte matched.
+Each private run picks a new key and removes it at the end, so a run can be
+repeated. While a run is active, **B** cancels it. A write already accepted by the
+server can still be committed, and a cancelled run can leave its record behind.
+A conflict is never retried automatically.
 
 Set your real project ID in game.json. In Services, explicitly grant Database
-for the test build and create a disposable per-player `diagnostics` collection
-and allow the game to read and write it. Share the signed version in Testers,
-then launch it using a linked Arclet ID. Testers documents are separate from
+for the test build and create two disposable collections with schema version 1:
+
+- `diagnostics`, per player: the owner may read, create, update and delete.
+- `notice`, shared: signed-in players may read, only the server may write. Add
+  one record with the key `news`.
+
+Share the signed version in Testers, then launch it using a linked Arclet ID.
+Run **A** as one player and **B** as another. Testers documents are separate from
 the Store version on the same Arclet Network. No cloud save backup is involved.
 This development sample targets the new SDK/firmware surface, not stock OS 0.1.42.
 A desktop simulator without authorized runtime transport correctly shows
