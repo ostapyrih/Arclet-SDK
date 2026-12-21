@@ -270,12 +270,12 @@ class Project:
         dest = Path(output).resolve() if output else self.path / "build"
         dest.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest, prefix=".arclet-") as tmp:
-            args = [sys.executable, "-IB", self.sdk / "sdk/tools/build_game.py", self.path]
+            args = [sys.executable, "-X", "utf8", "-IB", self.sdk / "sdk/tools/build_game.py", self.path]
             if report:
                 args.append("--memory-report")
             if target:
                 args += ["--target", target]
-            subprocess.run(args, env=dict(os.environ, ARCLET_BUILD_DIR=tmp), check=True)
+            subprocess.run(args, env=dict(os.environ, ARCLET_BUILD_DIR=tmp, PYTHONUTF8="1"), check=True)
             package = self.id + ".arc"
             products = Path(tmp) / "games"
             if not (products / package).is_file():
