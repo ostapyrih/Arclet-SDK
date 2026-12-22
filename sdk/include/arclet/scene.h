@@ -22,6 +22,7 @@ struct Definition {
   const ArcSprite *color, *mono;
   int16_t x, y;
   uint16_t count;
+  bool visible;
 };
 struct Route { uint16_t button, target; };
 struct Level {
@@ -37,6 +38,7 @@ struct Actor {
   uint16_t width, height; // nonzero dimensions enable contact
   int32_t state, image;
   bool active, removed, created;
+  bool visible; // false: neither the sprite nor the draw hook runs
   const Field *field(const char *name, Kind kind) const {
     for (unsigned i=0; i<def->count; ++i) {
       const auto &f = def->fields[i];
@@ -91,7 +93,7 @@ struct World {
       if (strcmp(level->objects[i].id, id)) continue;
       for (unsigned j=level->count; j<capacity; ++j) {
         if (actors[j].def) continue;
-        actors[j] = Actor{level->objects+i, x, y, 0, 0, 0, 0, false, false, false};
+        actors[j] = Actor{level->objects+i, x, y, 0, 0, 0, 0, false, false, false, level->objects[i].visible};
         return actors+j;
       }
     }
@@ -148,7 +150,7 @@ struct World {
     }
     for (unsigned i=0; i<level->count; ++i) {
       auto &d = level->objects[i];
-      actors[i] = Actor{&d, d.x, d.y, 0, 0, 0, 0, false, false, false};
+      actors[i] = Actor{&d, d.x, d.y, 0, 0, 0, 0, false, false, false, d.visible};
     }
     activate();
     return true;
@@ -176,7 +178,7 @@ struct World {
     clear(0);
     for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
-      if (!a.alive()) continue;
+      if (!a.alive() || !a.visible) continue;
       const ArcSprite *image = mono ? a.def->mono : a.def->color;
       if (image && !a.image) a.image = arc::image(*image);
       if (a.image > 0) draw(a.image, 0, a.x, a.y);

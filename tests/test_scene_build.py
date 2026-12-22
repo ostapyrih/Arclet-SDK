@@ -34,6 +34,21 @@ class SceneBuildTest(unittest.TestCase):
         compiler.prepare(self.game, self.out)
         self.assertEqual(source, (self.out / "scene_data.cpp").read_text())
 
+    def test_visibility(self):
+        path = "scenes/level.scene.json"
+        compiler.prepare(self.game, self.out)
+        self.assertNotIn(",false}", (self.out / "scene_data.cpp").read_text())
+        # Everything under a hidden object is hidden, also what its prefab brings.
+        self.change(path, lambda d: d["objects"].append(
+            dict(id="under", name="Under", components=[], parent=d["objects"][0]["id"], prefab="pickup")))
+        self.change(path, lambda d: d["objects"][0].update(visible=False))
+        compiler.prepare(self.game, self.out)
+        source = (self.out / "scene_data.cpp").read_text()
+        self.assertEqual(source.count(",false}"), 3)
+        self.change(path, lambda d: d["objects"][0].update(visible=1))
+        with self.assertRaisesRegex(ValueError, "invalid object"):
+            compiler.prepare(self.game, self.out)
+
     def test_native_authoring_only(self):
         self.change("studio.json", lambda d: d.pop("runtime"))
         self.assertEqual(compiler.prepare(self.game, self.out), [])

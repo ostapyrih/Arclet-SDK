@@ -27,15 +27,17 @@ def local(root, path):
     return path
 
 
-def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=()):
+def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True):
     require(doc["id"] not in ancestors, "recursive prefab")
     objects = {o["id"]: o for o in doc["objects"]}
     for obj in objects.values():
         x, y = offset
+        visible = shown
         parent, seen = obj, set()
         while True:
             require(parent["id"] not in seen, "parent cycle")
             seen.add(parent["id"])
+            visible = visible and parent.get("visible", True)
             for c in parent["components"]:
                 if c["type"] == "Position2D":
                     x += c["x"]
@@ -45,11 +47,11 @@ def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=()):
             require(parent["parent"] in objects, "missing parent")
             parent = objects[parent["parent"]]
         require(-32768 <= x <= 32767 and -32768 <= y <= 32767, "position outside int16")
-        yield prefix, obj, x, y
+        yield prefix, obj, x, y, visible
         if "prefab" in obj:
             require(obj["prefab"] in prefabs, "unknown prefab")
             yield from flatten(prefabs[obj["prefab"]], prefabs, prefix + obj["id"] + ".",
-                               (x, y), ancestors + (doc["id"],))
+                               (x, y), ancestors + (doc["id"],), visible)
 
 
 def compile_graph(root, studio, out):
@@ -76,7 +78,8 @@ def compile_graph(root, studio, out):
             register(doc["id"])
             dest[doc["id"]] = doc
             for obj in doc["objects"]:
-                require(set(obj) <= {"id", "name", "components", "parent", "prefab"}
+                require(set(obj) <= {"id", "name", "components", "parent", "prefab", "visible"}
+                        and type(obj.get("visible", True)) is bool
                         and isinstance(obj["name"], str) and isinstance(obj["components"], list),
                         f"{path}: invalid object")
                 register(obj["id"])
@@ -132,9 +135,9 @@ def compile_graph(root, studio, out):
     for i, doc in enumerate(scenes.values()):
         rows = list(flatten(doc, prefabs))
         require(len(rows) + spare <= 65535, "too many actors")
-        slots = {prefix + obj["id"]: j for j, (prefix, obj, _, _) in enumerate(rows)}
+        slots = {prefix + obj["id"]: j for j, (prefix, obj, *_) in enumerate(rows)}
         actors, routes = [], {}
-        for j, (prefix, obj, x, y) in enumerate(rows):
+        for j, (prefix, obj, x, y, visible) in enumerate(rows):
             ident = prefix + obj["id"]
             script = color = mono = fields = "nullptr"
             values = []
@@ -171,7 +174,7 @@ def compile_graph(root, studio, out):
                     if values:
                         fields = f"fields_{i}_{j}"
                         source.append(f"const Field {fields}[] = {{" + ",".join(values) + "};")
-            actors.append(f'{{"{ident}",{script},{fields},{color},{mono},{x},{y},{len(values)}}}')
+            actors.append(f'{{"{ident}",{script},{fields},{color},{mono},{x},{y},{len(values)},{str(visible).lower()}}}')
         if actors:
             source.append(f"const Definition objects_{i}[] = {{" + ",\n".join(actors) + "};")
         if routes:

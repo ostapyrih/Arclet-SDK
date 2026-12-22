@@ -30,6 +30,9 @@ in the build directory. The frame loop uses tables and never reads JSON.
   instances are flattened at build time. Positions are signed 16-bit integers
   at load. A prefab object's runtime ID includes the instance path, e.g.
   `marker.hint`.
+- An object with `"visible": false` and everything under it start hidden: no
+  sprite and no draw hook. Their scripts and contacts still run. Set
+  `actor.visible` to change it during the game. A new clone starts as authored.
 
 ## Frame order and ownership
 
