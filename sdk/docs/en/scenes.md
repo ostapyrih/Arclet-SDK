@@ -26,13 +26,40 @@ in the build directory. The frame loop uses tables and never reads JSON.
   declared `values`. Read signed 32-bit integers via `actor.integer("speed")`,
   booleans via `actor.boolean("enabled")` and object IDs from the same
   document via `world.reference(actor, "target")`. Check for null after removal.
-  Each actor supports one script and one sprite. Parent offsets and prefab
-  instances are flattened at build time. Positions are signed 16-bit integers
-  at load. A prefab object's runtime ID includes the instance path, e.g.
-  `marker.hint`.
+  Fields can also hold assets and scenes: `sprite`, `sound`, `music` and `scene`
+  with the functions of the same names. An empty one gives null, and `play`
+  accepts it. Parent offsets and prefab instances are flattened at build time.
+  Positions are signed 16-bit integers at load. A prefab instance is the first
+  object of the prefab itself; the other objects have the instance path in
+  their runtime ID, e.g. `marker.hint`.
 - An object with `"visible": false` and everything under it start hidden: no
   sprite and no draw hook. Their scripts and contacts still run. Set
   `actor.visible` to change it during the game. A new clone starts as authored.
+
+## Components
+
+An object has one script and one look: `Sprite`, `Animation` or `Tiles`.
+
+| Component | What it does |
+| --- | --- |
+| `Animation` | `clips`: `name`, `asset`, `frames`, `ms` per frame, `loop`, `when` (`still`, `moving`, `rising`, `falling`), `next` after a clip that does not loop, `sound`. The first clip whose condition holds is shown. `world.animate(actor, "name")` chooses one from code, `world.release(actor)` returns to the conditions. |
+| `Tiles` | A layer of `rows` with comma-separated tile numbers, -1 for none. Numbers in `solid` stop objects. |
+| `Box` | `width` and `height` for contacts. With `solid` it is a wall. |
+| `Sound` | Plays a sample or a song at an `event`: `start`, `touch`, `remove`, `press`. |
+| `Camera` | The view follows its `object` inside the level. One per scene. |
+| `Exit` | Takes `object` to the scene `target` when it is in the box, or when it also presses `button`. It arrives at the object `entry`. Its `state` becomes `world.carry`. |
+| `Entry` | The `object` that an Exit brings here. |
+| `Screen` | Fixes the object and its children to an `anchor` of the screen: menus and counters. |
+| `Text` | `text` or its key in `strings`, `color`, `align`. `{}` shows the `state` of `object`. |
+| `Button` | Focus moves with the direction buttons, A opens `target` and calls the `press` hook. `first` gets the focus first. |
+
+`world.move(actor, dx, dy)` goes up to the first obstacle and returns the sides
+that were hit. `world.grounded(actor)` tells whether it stands on something.
+The sides of a level are walls; its top and bottom are open.
+`world.restart()` starts the scene again with the same `carry`.
+
+An instance changes values of its prefab in `overrides`: component ID to the
+fields that differ. Everything else follows the prefab.
 
 ## Frame order and ownership
 

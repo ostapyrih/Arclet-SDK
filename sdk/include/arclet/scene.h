@@ -106,6 +106,7 @@ struct Actor {
     }
     return nullptr;
   }
+  // The values the author set for this object, by the names of the script's fields.
   int32_t integer(const char *name) const {
     auto f = field(name, Kind::Int);
     return f ? f->value : 0;
@@ -131,11 +132,14 @@ struct Actor {
     auto f = field(name, Kind::Scene);
     return f ? static_cast<const char *>(f->data) : nullptr;
   }
+  // False once it is removed.
   bool alive() const { return def && active && !removed; }
   bool onScreen() const { return def->anchor != InWorld; }
+  // Whether the object has this script: other.is(game_scripts::Coin).
   bool is(const Behaviour &script) const { return def && def->script == &script; }
 };
 
+// Plays a sound of the author's choice; nothing when the field is empty.
 inline void play(const ArcSample *s, uint32_t volume = 12) {
   static uint8_t next;
   if (!s) return;
@@ -165,15 +169,18 @@ struct World {
   Actor *at(int slot) {
     return slot >= 0 && slot < level->count && actors[slot].alive() ? actors + slot : nullptr;
   }
+  // The object the author linked in a field, or null when it is empty or removed.
   Actor *reference(const Actor &owner, const char *name) {
     auto f = owner.field(name, Kind::Object);
     return f ? at(f->value) : nullptr;
   }
+  // An object of this scene by its ID.
   Actor *find(const char *id) {
     for (unsigned i=0; i<level->count; ++i)
       if (!strcmp(level->objects[i].id, id)) return at(i);
     return nullptr;
   }
+  // Opens another scene after this frame. The number arrives there as carry.
   bool go(const char *id, int32_t transfer = 0) {
     if (!id) return false;
     for (unsigned i=0; i<count; ++i)
@@ -187,6 +194,7 @@ struct World {
     nextCarry = transfer;
     return true;
   }
+  // The same scene from its beginning.
   bool restart() { return level && enter(level - levels, -1, carry); }
 
   static Actor fresh(const Definition *d, int32_t x, int32_t y) {
@@ -197,6 +205,7 @@ struct World {
     a.clip = -1;
     return a;
   }
+  // A copy of an object of this scene, while runtime/spare has room.
   Actor *spawn(const char *id, int32_t x, int32_t y) {
     if (leaving) return nullptr;
     for (unsigned i=0; i<level->count; ++i) {
@@ -209,6 +218,7 @@ struct World {
     }
     return nullptr;
   }
+  // Takes the object out of the scene after this frame.
   void remove(Actor &a) {
     if (!a.removed) cue(a, Event::Remove);
     a.removed = true;
@@ -246,6 +256,7 @@ struct World {
     }
     return false;
   }
+  // Stands on something solid.
   bool grounded(const Actor &a) const { return blocked(a, a.x, a.y + 1); }
   // Moves up to the first obstacle, X first. Returns the sides that were hit.
   uint8_t move(Actor &a, int dx, int dy) {
