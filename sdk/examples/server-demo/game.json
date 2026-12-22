@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.4",
+  "sdk": "0.2.5",
   "id": "server-demo", "version": "0.1.0", "type": "native",
   "author": "Arclet", "license": "MIT",
   "name": {"en": "Server Demo", "uk": "Демо сервера"},

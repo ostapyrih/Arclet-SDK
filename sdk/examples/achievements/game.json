@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.4",
+  "sdk": "0.2.5",
   "id": "achievements", "name": {"en": "Achievements", "uk": "Досягнення"},
   "type": "native", "version": "0.1.0", "author": "Arclet", "license": "MIT",
   "display": ["color", "mono"], "requires": {"buttons": ["a"]},

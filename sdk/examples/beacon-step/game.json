@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.4",
+  "sdk": "0.2.5",
   "id": "beacon-step",
   "name": {"en": "Beacon Step", "uk": "Крок до маяка"},
   "type": "native",
