@@ -45,7 +45,7 @@ inline void inspect(World &w) {
   };
   add("{\"scene\":\"%s\",\"carry\":%d,\"camera\":[%d,%d],\"numbers\":{", w.level->id, int(w.carry), w.camera_x, w.camera_y);
   for (unsigned i=0; i<w.named; ++i) add("%s\"%s\":%d", i ? "," : "", w.names[i].name, int(w.numbers[i]));
-  add("},\"objects\":[");
+  add("%s", "},\"objects\":[");
   bool first = true;
   for (unsigned i=0; i<w.capacity && n < sizeof text - 4096; ++i) {
     const Actor &a = w.actors[i];
@@ -65,11 +65,11 @@ inline void inspect(World &w) {
         else add("%d", int(f.value));
         more = true;
       }
-      add("}");
+      add("%s", "}");
     }
-    add("}");
+    add("%s", "}");
   }
-  add("]}");
+  add("%s", "]}");
   if (n < sizeof text) arclet_sim_scene(text, n);
 }
 } // namespace arc::scene
