@@ -23,6 +23,7 @@ REPOSITORY = "git@github.com:ostapyrih/Arclet-SDK.git"
 # pin -> (GitHub release version, ZIP SHA-256, normalized payload SHA-256)
 RELEASES = {
     "0.1.12": ("0.1.12", "81e700b01e7bef1c57dcac41eaa26b370d8e76421f7befc1bf5afc81b463cc54", "fb244b9aff630d6be38df32262098f69bc599503b97e42b274aea22672d6d0c1"),
+    "0.2.4": ("0.2.4", "c6f9beb497ace1a1472da2742d0fe54316a20e00f0c93f76c81171d230df3252", "1b75a78eeee3741f1caef16eb05c53ab97fdc25c5416c7de030c653e6fb1aaf4"),
     "0.2.3": ("0.2.3", "0258ebc61d1b1782d8d91377dc835946e75965f09933a5c11d9a84a38f48ec6e", "c04bf6d2dede12a7f3cc14956dc4dfc55cb21c0f425114dca83b39568831e227"),
     "0.2.2": ("0.2.2", "f41e0d4e346f51f5ee5497804d4928cd261a9c6d22b7eb50f1f613040737bc5c", "4ae01af381f242eda58cc12186437a50e94ec759a9cff0b6c60807bf3b7ed779"),
     "0.2.1": ("0.2.1", "efa4a7ce07ba9e8496c49240966b67c05eea3be009f6bddada56abe432ba0252", "84c852d7d7f162692b683bbefc560786926734eedb16a49aad322cec6d855c8e"),
