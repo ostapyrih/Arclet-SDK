@@ -16,17 +16,23 @@ BOUND = (*GRAPHIC, "sample", "song", "strings")
 FIELD_ASSETS = {"sprite": GRAPHIC, "sound": ("sample",), "music": ("song",)}
 KINDS = ("int", "bool", "object", *FIELD_ASSETS, "scene")
 COMPONENTS = {
-    "Position2D": {"x", "y"}, "Sprite": {"asset"}, "Script": {"source", "values"},
+    "Position2D": {"x", "y"}, "Sprite": {"asset", "frame", "flip"}, "Script": {"source", "values"},
     "Transition": {"button", "target"}, "Tiles": {"asset", "rows", "solid"},
     "Box": {"width", "height", "solid"}, "Entry": {"object"},
     "Exit": {"target", "entry", "object", "button"}, "Camera": {"object"}, "Screen": {"anchor"},
-    "Animation": {"clips"}, "Sound": {"event", "asset", "action", "volume", "pan", "repeat"},
+    "Animation": {"clips", "flip"}, "Sound": {"event", "asset", "action", "volume", "pan", "repeat"},
     "Text": {"text", "strings", "color", "align", "object"}, "Button": {"target", "first"},
+    "Layer": {"order", "move_x", "move_y", "repeat_x", "repeat_y"},
+    "Shape": {"form", "width", "height", "fill", "color", "mono"},
+    "Particles": {"event", "count", "life", "speed", "direction", "spread", "gravity", "size", "color"},
+    "Background": {"color", "mono"}, "Fade": {"style", "time", "color"},
 }
+FORMS = {"rect": "Rect", "circle": "Circle", "line": "Line", "line-up": "Rise"}
+EMIT = (*EVENTS, "always", "script")
 CLIP = {"name", "asset", "frames", "ms", "loop", "when", "next", "sound"}
 # Fields that may be left out, and what they are then.
-DEFAULTS = {"Script": {"values": {}}, "Sound": {"action": "play", "volume": 12, "pan": 0, "repeat": False}}
-SCENE_ONLY = ("Transition", "Exit", "Camera")
+DEFAULTS = {"Script": {"values": {}}, "Sprite": {"frame": 0, "flip": False}, "Animation": {"flip": False}, "Sound": {"action": "play", "volume": 12, "pan": 0, "repeat": False}}
+SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade")
 
 
 def require(ok, message):
@@ -141,7 +147,7 @@ def shape(c, kind):
     required = COMPONENTS[name] - DEFAULTS.get(name, {}).keys()
     require({"id", "type"} | required <= set(c) <= {"id", "type"} | COMPONENTS[name], f"{at}: invalid component fields")
     require(kind == "scene" or name not in SCENE_ONLY, f"{at}: {name} belongs to a scene, not to a prefab")
-    ok = True
+    c, ok = {**DEFAULTS.get(name, {}), **c}, True
     if name == "Position2D":
         ok = type(c["x"]) is int and type(c["y"]) is int
     elif name == "Transition":
@@ -155,16 +161,31 @@ def shape(c, kind):
         ok = whole(c["width"], 1, 32767) and whole(c["height"], 1, 32767) and type(c["solid"]) is bool
     elif name == "Screen":
         ok = c["anchor"] in ANCHORS
+    elif name == "Sprite":
+        ok = whole(c["frame"], 0, 65535) and type(c["flip"]) is bool
     elif name == "Sound":
-        c = {**DEFAULTS[name], **c}
         ok = (c["event"] in EVENTS and c["action"] in ("play", "stop") and whole(c["volume"], 0, 15)
               and whole(c["pan"], -100, 100) and type(c["repeat"]) is bool)
     elif name == "Text":
         ok = isinstance(c["text"], str) and whole(c["color"], 0, 254) and c["align"] in ALIGN
     elif name == "Button":
         ok = type(c["first"]) is bool
+    elif name == "Layer":
+        ok = (whole(c["order"], -1000, 1000) and whole(c["move_x"], 0, 100) and whole(c["move_y"], 0, 100)
+              and type(c["repeat_x"]) is bool and type(c["repeat_y"]) is bool)
+    elif name == "Shape":
+        ok = (c["form"] in FORMS and whole(c["width"], 1, 4096) and whole(c["height"], 1, 4096)
+              and type(c["fill"]) is bool and whole(c["color"], 0, 254) and whole(c["mono"], 0, 254))
+    elif name == "Particles":
+        ok = (c["event"] in EMIT and whole(c["count"], 1, 64) and whole(c["life"], 10, 10000) and whole(c["speed"], 0, 1000)
+              and whole(c["direction"], 0, 359) and whole(c["spread"], 0, 360) and whole(c["gravity"], -2000, 2000)
+              and whole(c["size"], 1, 16) and whole(c["color"], 0, 254))
+    elif name == "Background":
+        ok = whole(c["color"], 0, 254) and whole(c["mono"], 0, 254)
+    elif name == "Fade":
+        ok = c["style"] in ("curtain", "blinds") and whole(c["time"], 50, 5000) and whole(c["color"], 0, 254)
     elif name == "Animation":
-        ok = isinstance(c["clips"], list) and 0 < len(c["clips"]) <= 100
+        ok = type(c["flip"]) is bool and isinstance(c["clips"], list) and 0 < len(c["clips"]) <= 100
         names = [clip.get("name") for clip in c["clips"]] if ok else []
         ok = ok and len(set(names)) == len(names) and all(
             set(clip) == CLIP and isinstance(clip["name"], str) and re.fullmatch(NAME, clip["name"])
@@ -240,6 +261,7 @@ class Scene:
         self.order, self.scripts, self.assets = order, scripts, assets
         self.source, self.routes = [], {}
         self.camera, self.width, self.height = -1, 0, 0
+        self.background, self.fade, self.particles = None, None, False
         self.buttons = set()
 
     def target(self, ident, at):
@@ -338,10 +360,12 @@ class Scene:
         for c in row.parts:
             by.setdefault(c["type"], []).append(c)
         for name, found in by.items():
-            require(len(found) == 1 or name in ("Sound", "Transition"), f"{ident}: multiple {name} components")
-        require(sum(name in by for name in ("Sprite", "Tiles", "Animation")) <= 1,
-                f"{ident}: only one of Sprite, Tiles and Animation")
+            require(len(found) == 1 or name in ("Sound", "Transition", "Particles"), f"{ident}: multiple {name} components")
+        require(sum(name in by for name in ("Sprite", "Tiles", "Animation", "Shape")) <= 1,
+                f"{ident}: only one of Sprite, Tiles, Animation and Shape")
         one = lambda name: by[name][0] if name in by else None
+        full = lambda c: {**DEFAULTS.get(c["type"], {}), **c.data}
+        frame, flip = 0, False
         script = color = mono = fields = "nullptr"
         count, parts = 0, {}
         for c in by.get("Transition", []):
@@ -351,6 +375,10 @@ class Scene:
             self.buttons.add(b)
         if c := one("Sprite"):
             color, mono = self.assets.pair(c["asset"], ident)
+            frame, flip = full(c)["frame"], full(c)["flip"]
+            entry = self.assets(c["asset"], GRAPHIC, ident)
+            require(frame < (frames(self.assets.root, entry)[2] if entry["type"] == "sprite" else 1),
+                    f"{ident}: a frame the sprite does not have")
         if c := one("Script"):
             script, fields, count = self.fields(c, f"fields_{i}_{j}")
         box = one("Box") or dict(width=0, height=0, solid=False)
@@ -358,10 +386,31 @@ class Scene:
             parts["tiles"] = self.tiles(c, x, y, anchor, f"tiles_{i}_{j}")
         if c := one("Animation"):
             parts["clips"], parts["clip_count"] = self.clips(c, f"clips_{i}_{j}"), len(c["clips"])
+            flip = full(c)["flip"]
+        if c := one("Layer"):
+            self.source.append(f"const Layer layer_{i}_{j} = {{{c['order']},{c['move_x']},{c['move_y']},"
+                               f"{flag(c['repeat_x'])},{flag(c['repeat_y'])}}};")
+            parts["layer"] = f"&layer_{i}_{j}"
+        if c := one("Shape"):
+            self.source.append(f"const Shape shape_{i}_{j} = {{Form::{FORMS[c['form']]},{flag(c['fill'])},{c['color']},{c['mono']},"
+                               f"{c['width']},{c['height']}}};")
+            parts["shape"] = f"&shape_{i}_{j}"
+        if "Particles" in by:
+            self.particles = True
+            parts["bursts"] = self.array("Burst", f"bursts_{i}_{j}", (
+                f"{{Emit::{c['event'].title()},{c['count']},{c['size']},{c['color']},{c['life']},{c['speed']},"
+                f"{c['direction']},{c['spread']},{c['gravity']}}}" for c in by["Particles"]))
+            parts["burst_count"] = len(by["Particles"])
+        if c := one("Background"):
+            require(self.background is None, f"{ident}: one Background per scene")
+            self.background = c["color"], c["mono"]
+        if c := one("Fade"):
+            require(self.fade is None, f"{ident}: one Fade per scene")
+            self.fade = c
         if "Sound" in by:
             rows = []
             for c in by["Sound"]:
-                c = {**DEFAULTS["Sound"], **c.data}
+                c = full(c)
                 asset = self.assets(c["asset"], ("sample", "song"), ident)
                 pair = f"nullptr,&{asset['name']}" if asset["type"] == "song" else f"&{asset['name']},nullptr"
                 rows.append(f"{{Event::{c['event'].title()},{pair},{c['volume']},{c['pan']},"
@@ -396,12 +445,14 @@ class Scene:
         table = "nullptr"
         if parts:
             defaults = dict(tiles="nullptr", clips="nullptr", cues="nullptr", label="nullptr", button="nullptr",
-                            exit="nullptr", clip_count=0, cue_count=0, solid="false", arrives=-1)
+                            exit="nullptr", clip_count=0, cue_count=0, solid="false", arrives=-1, layer="nullptr", shape="nullptr",
+                            bursts="nullptr", burst_count=0)
             self.source.append(f"const Parts parts_{i}_{j} = {{" + ",".join(str(v) for v in {**defaults, **parts}.values()) + "};")
             table = f"&parts_{i}_{j}"
+        more = f",{frame},{flag(flip)}" if frame or flip else ""
         place = 0 if anchor is None else 1 + ANCHORS.index(anchor)
         return (f'{{"{ident}",{script},{fields},{color},{mono},{table},{x},{y},{box["width"]},{box["height"]},'
-                f"{count},{place},{flag(visible)}}}")
+                f"{count},{place},{flag(visible)}{more}}}")
 
     def compile(self):
         i = self.number
@@ -411,8 +462,11 @@ class Scene:
         if self.routes:
             route = self.array("Route", f"routes_{i}", (f"{{ARC_BTN_{b.upper()},{t}}}" for b, t in self.routes.items()))
         require(self.width <= 32767 and self.height <= 32767, f"{self.doc['id']}: larger than 32767 pixels")
+        more = f",{','.join(map(str, self.background or (0, 0)))},{flag(self.particles)}" if self.background or self.particles or self.fade else ""
+        if self.fade:
+            more += f",{self.fade['time']},{self.fade['color']},{flag(self.fade['style'] == 'blinds')}"
         return (f'{{"{self.doc["id"]}",{table},{route},{len(actors)},{len(self.routes)},'
-                f"{self.camera},{self.width},{self.height}}}")
+                f"{self.camera},{self.width},{self.height}{more}}}")
 
 
 def compile_graph(root, studio, out):
@@ -496,7 +550,7 @@ def compile_graph(root, studio, out):
         source.append(f"sys->gfx->palette(0,{assets.palette[-1]}_count,{assets.palette[-1]});")
     source += [f"ARCLET_MARK_BUTTONS(ARC_BTN_{b.upper()});" for b in sorted(buttons)]
     source += [f"world.pending={order[studio['start']]};", "while (arc::running()) {",
-               "if (world.pending>=0) {", "const auto start=sys->core->micros();",
+               "if (world.ready()) {", "const auto start=sys->core->micros();",
                "if (!world.load(world.pending,world.nextCarry,world.nextEntry)) return 2;"]
     if settings.get("metrics"):
         source += ["const auto us=sys->core->micros()-start;", "ArcMemoryStats mem{}; sys->memory->stats(&mem);",

@@ -45,6 +45,11 @@ An object has one script and one look: `Sprite`, `Animation` or `Tiles`.
 | `Animation` | `clips`: `name`, `asset`, `frames`, `ms` per frame, `loop`, `when` (`still`, `moving`, `rising`, `falling`), `next` after a clip that does not loop, `sound`. The first clip whose condition holds is shown. `world.animate(actor, "name")` chooses one from code, `world.release(actor)` returns to the conditions. |
 | `Tiles` | A layer of `rows` with comma-separated tile numbers, -1 for none. Numbers in `solid` stop objects. |
 | `Box` | `width` and `height` for contacts. With `solid` it is a wall. |
+| `Shape` | Draws a figure without a picture: `form` `rect`, `circle` (as wide as `width`), `line` (down to the right) or `line-up`, in `color`, or `mono` on a one-colour screen. |
+| `Layer` | `order`: a higher number is drawn later; 0 without this component. `move_x`, `move_y`: how much of the camera's way it moves, in percent; less than 100 looks far away. `repeat_x`, `repeat_y`: side by side over the whole screen. |
+| `Particles` | Dots that fly out of the middle of the object at an `event`: `start`, `touch`, `remove`, `press`, `always` (`count` in a second) or `script` (`world.emit(actor)`). `direction`: 0 right, 90 up. At most 64 live at once. |
+| `Background` | The color of the scene behind everything, with its own `mono` color. One per scene. |
+| `Fade` | Closes the scene and opens it again: `curtain` or `blinds`, each way in `time` ms. The game stands still while it closes. One per scene. |
 | `Sound` | Plays a sample or a song at an `event`: `start`, `touch`, `remove`, `press`. `volume` is 0 to 15, `pan` -100 (left) to 100 (right). `repeat` plays a sample again and again until the scene ends. `action`: `stop` stops the asset instead. A song that plays already goes on in the next scene. In code: `scene::play(asset, volume, pan)`, `scene::stop(asset)`. |
 | `Camera` | The view follows its `object` inside the level. One per scene. |
 | `Exit` | Takes `object` to the scene `target` when it is in the box, or when it also presses `button`. It arrives at the object `entry`. Its `state` becomes `world.carry`. |

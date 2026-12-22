@@ -55,6 +55,23 @@ struct Label {
 struct Button { int16_t target; bool first; };
 // `who` on the box goes to the scene `target` and appears at its object `entry`.
 struct Exit { uint16_t target, button; int16_t entry, who; };
+// How an object is placed among the others and against the camera.
+struct Layer {
+  int16_t order;         // higher is drawn later; objects of one order as in the list
+  uint8_t move_x, move_y;  // percent of the camera's way: 100 with the world, 0 not at all
+  bool repeat_x, repeat_y;  // side by side over the whole screen
+};
+enum class Form : uint8_t { Rect, Circle, Line, Rise };  // Rise: a line from the bottom left
+struct Shape { Form form; bool fill; uint8_t color, mono; uint16_t width, height; };  // colours on Color and Mono
+enum class Emit : uint8_t { Start, Touch, Remove, Press, Always, Script };
+// Dots that fly out of the middle of the object's Box, or of its position.
+struct Burst {
+  Emit when;
+  uint8_t count, size, color;  // Always: count in a second
+  uint16_t life, speed;        // ms, pixels in a second
+  uint16_t direction, spread;  // degrees: 0 right, 90 up
+  int16_t gravity;             // pixels in a second, every second
+};
 struct Parts {
   const Tiles *tiles = nullptr;
   const Clip *clips = nullptr;
@@ -65,6 +82,10 @@ struct Parts {
   uint8_t clip_count = 0, cue_count = 0;
   bool solid = false;
   int16_t arrives = -1;  // an Entry: this object comes in here
+  const Layer *layer = nullptr;
+  const Shape *shape = nullptr;
+  const Burst *bursts = nullptr;
+  uint8_t burst_count = 0;
 };
 enum : uint8_t { InWorld = 0, OnScreen = 1 };  // then 9 anchors, left to right, top to bottom
 struct Definition {
@@ -78,6 +99,8 @@ struct Definition {
   uint16_t count;
   uint8_t anchor;
   bool visible;
+  uint16_t frame = 0;  // of the sprite
+  bool flip = false;
 };
 struct Route { uint16_t button, target; };
 struct Level {
@@ -87,6 +110,12 @@ struct Level {
   uint16_t count, buttons;
   int16_t camera;          // the object the view follows, or -1
   uint16_t width, height;  // of the tile layers; 0 without them
+  uint8_t background = 0, background_mono = 0;
+  bool particles = false;
+  // The scene opens and closes with this; ms 0 = at once.
+  uint16_t fade = 0;
+  uint8_t fade_color = 0;
+  bool blinds = false;     // strips over the whole screen instead of a curtain
 };
 
 // ---- The running scene
@@ -101,6 +130,7 @@ struct Actor {
   bool active, removed, created;
   bool visible;            // false: neither the sprite nor the draw hook runs
   bool flip;               // draw the sprite mirrored
+  uint16_t frame;          // the picture of the sprite, without animation
   bool touching, touched;  // contact in this frame and in the previous one
   bool held;               // the current clip was chosen by a script
   int8_t clip;             // -1 without animation
@@ -216,6 +246,18 @@ struct World {
   int camera_x = 0, camera_y = 0;
   int focus = -1;  // the slot of the focused Button
 
+  struct Particle {
+    int32_t x, y, vx, vy;  // 1/256 pixel, and that in a second
+    int16_t gravity, order;
+    uint16_t left;         // ms to live; 0 = free
+    uint8_t size, color;
+    bool fixed;            // on the screen rather than in the world
+  };
+  static constexpr unsigned kParticles = 64;
+  Particle *particles = nullptr;
+  uint32_t clock = 0, dice = 1;     // ms in this scene
+  uint16_t opening = 0, closing = 0;  // ms of the fade: left to open, passed to close
+
   // References always address the original authored slot, never a later clone.
   Actor *at(int slot) {
     return slot >= 0 && slot < level->count && actors[slot].alive() ? actors + slot : nullptr;
@@ -238,11 +280,14 @@ struct World {
       if (!strcmp(levels[i].id, id)) return enter(i, -1, transfer);
     return false;
   }
+  // The next scene can be loaded: the old one has closed.
+  bool ready() const { return pending >= 0 && (!level || closing >= level->fade); }
   bool enter(unsigned scene, int entry, int32_t transfer) {
     if (leaving || pending >= 0 || scene >= count) return false;
     pending = scene;
     nextEntry = entry;
     nextCarry = transfer;
+    closing = 0;
     return true;
   }
   // The same scene from its beginning.
@@ -253,6 +298,8 @@ struct World {
     a.def = d; a.x = a.last_x = x; a.y = a.last_y = y;
     a.width = d->width; a.height = d->height;
     a.visible = d->visible;
+    a.frame = d->frame;
+    a.flip = d->flip;
     a.clip = -1;
     return a;
   }
@@ -327,6 +374,8 @@ struct World {
 
   void cue(const Actor &a, Event event) {
     if (!a.def->parts) return;
+    for (unsigned i=0; i<a.def->parts->burst_count; ++i)
+      if (uint8_t(a.def->parts->bursts[i].when) == uint8_t(event)) burst(a, a.def->parts->bursts[i], a.def->parts->bursts[i].count);
     for (unsigned i=0; i<a.def->parts->cue_count; ++i) {
       const Cue &c = a.def->parts->cues[i];
       if (c.event != event) continue;
@@ -386,6 +435,67 @@ struct World {
       }
     }
     if (a.clip < 0) show(a, 0, false);
+  }
+
+  // ---- Particles
+
+  uint32_t chance(uint32_t below) {
+    dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5;
+    return below ? dice % below : 0;
+  }
+  // Sine of whole degrees, 256 = 1.
+  static int sine(int degrees) {
+    degrees = (degrees % 360 + 360) % 360;
+    const int half = degrees % 180, bow = half * (180 - half);
+    const int value = 1024 * bow / (40500 - bow);
+    return degrees < 180 ? value : -value;
+  }
+  // At most kParticles live at once; more are left out.
+  void burst(const Actor &a, const Burst &b, unsigned count) {
+    for (unsigned i=0; particles && i<kParticles && count; ++i) {
+      Particle &p = particles[i];
+      if (p.left) continue;
+      --count;
+      const int angle = b.direction - b.spread / 2 + int(chance(b.spread + 1u));
+      // Half to full speed and life, so that they do not fly as a ring.
+      const int speed = b.speed / 2 + int(chance(b.speed / 2 + 1u));
+      p.x = (a.x + a.width / 2) * 256;
+      p.y = (a.y + a.height / 2) * 256;
+      p.vx = speed * sine(angle + 90);
+      p.vy = -speed * sine(angle);
+      p.gravity = b.gravity;
+      p.order = a.def->parts->layer ? a.def->parts->layer->order : 0;
+      p.left = uint16_t(b.life / 2 + chance(b.life / 2 + 1u) + 1);
+      p.size = b.size; p.color = b.color;
+      p.fixed = a.onScreen();
+    }
+  }
+  // Lets the object's Particles fly from a script: the first ones, or by number.
+  void emit(const Actor &a, unsigned number = 0) {
+    const Parts *p = a.def ? a.def->parts : nullptr;
+    if (p && number < p->burst_count) burst(a, p->bursts[number], p->bursts[number].count);
+  }
+  void fly() {
+    const int ms = elapsed < 100 ? int(elapsed) : 100;
+    const uint32_t before = clock;
+    clock += ms;
+    if (!particles) return;
+    for (unsigned i=0; i<kParticles; ++i) {
+      Particle &p = particles[i];
+      if (!p.left) continue;
+      p.left = p.left > ms ? uint16_t(p.left - ms) : 0;
+      p.vy += p.gravity * 256 * ms / 1000;
+      p.x += p.vx * ms / 1000;
+      p.y += p.vy * ms / 1000;
+    }
+    for (unsigned i=0; i<capacity; ++i) {
+      const Actor &a = actors[i];
+      if (!a.alive() || !a.visible || !a.def->parts) continue;
+      for (unsigned j=0; j<a.def->parts->burst_count; ++j) {
+        const Burst &b = a.def->parts->bursts[j];
+        if (b.when == Emit::Always) burst(a, b, clock * b.count / 1000 - before * b.count / 1000);
+      }
+    }
   }
 
   // ---- Screens
@@ -496,6 +606,8 @@ struct World {
         if (image > 0) sys().gfx->release(image);
       }
     }
+    if (particles) sys().memory->free(particles);
+    particles = nullptr;
     if (actors) sys().memory->free(actors);
     actors = nullptr;
     level = nullptr;
@@ -525,12 +637,21 @@ struct World {
     elapsed = 0;
     focus = -1;
     camera_x = camera_y = 0;
+    clock = 0;
     level = levels + index;
+    opening = level->fade;
+    closing = 0;
     capacity = unsigned(level->count) + spare;
     if (capacity) {
       actors = static_cast<Actor *>(sys().memory->alloc(sizeof(Actor)*capacity, 0));
       if (!actors) { capacity = 0; level = nullptr; return false; }
       for (unsigned i=0; i<capacity; ++i) actors[i] = {};
+    }
+    if (level->particles) {
+      // Only a decoration: without memory for them the scene goes on.
+      particles = static_cast<Particle *>(sys().memory->alloc(sizeof(Particle)*kParticles, 0));
+      for (unsigned i=0; particles && i<kParticles; ++i) particles[i] = {};
+      dice = sys().core->random32() | 1u;
     }
     for (unsigned i=0; i<level->count; ++i) {
       auto &d = level->objects[i];
@@ -563,17 +684,43 @@ struct World {
     if (a.x < who->x + who->width && who->x < a.x + a.width && a.y < who->y + who->height && who->y < a.y + a.height)
       enter(e.target, e.entry, who->state);
   }
+  // Calls put(x, y) for every place on the screen where the object shows.
+  template <class Put> static void over(const Layer *l, int x, int y, int w, int h, Put put) {
+    const bool wide = l && l->repeat_x && w > 0, high = l && l->repeat_y && h > 0;
+    if (wide && (x %= w) > 0) x -= w;
+    if (high && (y %= h) > 0) y -= h;
+    do {
+      int at = x;
+      do put(at, y); while (wide && (at += w) < arc::width());
+    } while (high && (y += h) < arc::height());
+  }
+  void figure(const Shape &s, int x, int y) const {
+    const int w = s.width, h = s.height;
+    const uint32_t color = mono ? s.mono : s.color;
+    if (s.form == Form::Rect) s.fill ? arc::fillRect(x, y, w, h, color) : arc::rect(x, y, w, h, color);
+    else if (s.form == Form::Circle) {
+      const int r = (w - 1) / 2;
+      s.fill ? arc::fillCircle(x + r, y + r, r, color) : arc::circle(x + r, y + r, r, color);
+    } else if (s.form == Form::Line) arc::line(x, y, x + w - 1, y + h - 1, color);
+    else arc::line(x, y + h - 1, x + w - 1, y, color);
+  }
   void paint(Actor &a) {
     const Parts *p = a.def->parts;
+    const Layer *layer = p ? p->layer : nullptr;
     const bool fixed = a.onScreen();
-    arc::camera(fixed ? 0 : camera_x, fixed ? 0 : camera_y);
+    const int cx = fixed ? 0 : layer ? camera_x * layer->move_x / 100 : camera_x;
+    const int cy = fixed ? 0 : layer ? camera_y * layer->move_y / 100 : camera_y;
+    arc::camera(cx, cy);
+    const int sx = a.x - cx, sy = a.y - cy;
     if (p && p->tiles) {
       const ArcSprite *tiles = mono ? p->tiles->mono : p->tiles->color;
+      const ArcTilemap &map = p->tiles->map;
       if (!a.image) a.image = arc::image(*tiles);
-      if (a.image > 0) arc::tilemap(a.image, p->tiles->map, a.x, a.y);
+      if (a.image > 0) over(layer, sx, sy, map.cols * map.tile_w, map.rows * map.tile_h,
+                            [&](int x, int y) { arc::tilemap(a.image, map, x + cx, y + cy); });
     }
+    if (p && p->shape) over(layer, sx, sy, p->shape->width, p->shape->height, [&](int x, int y) { figure(*p->shape, x, y); });
     const bool focused = p && p->button && focus == &a - actors;
-    const int sx = fixed ? a.x : a.x - camera_x, sy = fixed ? a.y : a.y - camera_y;
     if (p && p->button && a.width) {
       const uint32_t color = p->label ? p->label->color : 7;
       if (focused) arc::fillRect(sx, sy, a.width, a.height, color);
@@ -585,7 +732,10 @@ struct World {
       // Clips of one object may use several sheets; the engine returns the same handle for the same one.
       const int32_t handle = clip ? arc::image(*image) : a.image ? a.image : arc::image(*image);
       a.image = handle;
-      if (handle > 0) draw(handle, clip ? clip->frames[a.step] : 0, a.x, a.y, a.flip ? ARC_FLIP_X : 0);
+      const unsigned frame = clip ? clip->frames[a.step] : a.frame;
+      if (handle > 0) over(layer, sx, sy, image->w, image->h, [&](int x, int y) {
+        draw(handle, frame, x + cx, y + cy, a.flip ? ARC_FLIP_X : 0);
+      });
     }
     if (p && p->label) {
       const Label &l = *p->label;
@@ -598,9 +748,56 @@ struct World {
     }
     if (a.def->script && a.def->script->draw) a.def->script->draw(*this, a);
   }
+  // Everything on the screen, from the lowest order to the highest.
+  void picture() {
+    clear(mono ? level->background_mono : level->background);
+    int order = INT16_MIN;
+    for (bool more = true; more; ) {
+      int next = INT16_MAX + 1;
+      auto now = [&](int its) {
+        if (its > order && its < next) next = its;
+        return its == order;
+      };
+      for (unsigned i=0; i<capacity; ++i) {
+        Actor &a = actors[i];
+        if (!a.alive() || !a.visible) continue;
+        if (now(a.def->parts && a.def->parts->layer ? a.def->parts->layer->order : 0)) paint(a);
+      }
+      for (unsigned i=0; particles && i<kParticles; ++i) {
+        const Particle &p = particles[i];
+        if (p.left && now(p.order))
+          arc::fillRect(p.x / 256 - (p.fixed ? 0 : camera_x), p.y / 256 - (p.fixed ? 0 : camera_y), p.size, p.size, p.color);
+      }
+      more = next <= INT16_MAX;
+      order = next;
+    }
+    arc::camera(0, 0);
+    if (level->fade) shutter(pending >= 0 ? closing : opening);
+  }
+  // Covers `ms` of level->fade: all of the screen at the end.
+  void shutter(unsigned ms) {
+    if (!ms) return;
+    const int w = arc::width(), h = arc::height(), step = level->blinds ? 8 : h;
+    const int part = ms >= level->fade ? step : int(step * ms / level->fade);
+    if (level->blinds) {
+      for (int y=0; y<h; y+=step) arc::fillRect(0, y, w, part, level->fade_color);
+    } else {
+      const int half = (part + 1) / 2;
+      arc::fillRect(0, 0, w, half, level->fade_color);
+      arc::fillRect(0, h - half, w, half, level->fade_color);
+    }
+  }
   void frame(uint32_t dt, uint16_t pressed, bool mono_panel) {
     elapsed = dt;
     mono = mono_panel;
+    if (pending >= 0 && level->fade) {
+      // The old scene stands still while it closes.
+      closing = dt < unsigned(level->fade - closing) ? uint16_t(closing + dt) : level->fade;
+      picture();
+      endFrame();
+      return;
+    }
+    opening = opening > dt ? uint16_t(opening - dt) : 0;
     activate();
     navigate(pressed);
     for (unsigned i=0; i<capacity; ++i) {
@@ -626,14 +823,10 @@ struct World {
     for (unsigned i=0; i<level->count; ++i)
       if (actors[i].alive() && actors[i].def->parts && actors[i].def->parts->exit) leaveBy(actors[i], pressed);
     look();
-    clear(0);
-    for (unsigned i=0; i<capacity; ++i) {
-      Actor &a = actors[i];
-      if (!a.alive()) continue;
-      advance(a);
-      if (a.visible) paint(a);
-    }
-    arc::camera(0, 0);
+    for (unsigned i=0; i<capacity; ++i)
+      if (actors[i].alive()) advance(actors[i]);
+    fly();
+    picture();
     endFrame();
     for (unsigned i=0; i<capacity; ++i)
       if (actors[i].removed) destroy(actors[i]);

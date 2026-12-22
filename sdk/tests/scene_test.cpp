@@ -5,6 +5,7 @@
 
 const ArcSys *arc_sys;
 using namespace arc::scene;
+static FakeSys api;
 static unsigned allocs, creates, destroys, updates, contacts, releases;
 static bool fail;
 static const ArcSprite sprite{};
@@ -61,6 +62,54 @@ static void sounds() {
   assert(begun==3);
   arc::scene::stop(&other);
   w.unload();
+}
+
+static int strips, dots, covered, lastColor, cleared, drawn[8], drawings;
+static void graphics() {
+  static const ArcSprite art{8,8,4,0,3,nullptr};
+  const Layer behind{-1,50,0,true,false}, above{2,100,100,false,false};
+  const Shape block{Form::Rect,true,9,5,6,4};
+  const Burst dust[] = {{Emit::Script,5,2,9,400,60,90,60,100}, {Emit::Always,30,1,8,100,10,0,360,0}};
+  Parts back, front, spray;
+  const auto saved = api.gfx;
+  back.layer = &behind; front.layer = &above; front.shape = &block;
+  spray.bursts = dust; spray.burst_count = 2;
+  // Listed first but drawn last.
+  const Definition one[] = {{"front",nullptr,nullptr,nullptr,nullptr,&front,4,4,0,0,0,0,true},
+                            {"back",nullptr,nullptr,&art,&art,&back,0,0,0,0,0,0,true,2,true},
+                            {"spray",nullptr,nullptr,nullptr,nullptr,&spray,60,30,0,0,0,0,true}};
+  const Level levels[] = {{"one",one,nullptr,3,0,-1,0,0,9,12,true,300,1,false}, {"two",one,nullptr,1,0,-1,0,0}};
+  World w{levels,2,0};
+  api.gfx.clear = [](uint32_t c){ cleared = int(c); };
+  api.gfx.draw = [](int32_t,uint32_t frame,int x,int,uint32_t flags){ frameDrawn = frame; flipDrawn = flags; if (drawings < 8) drawn[drawings] = x - cameraX; ++drawings; lastColor = -1; };
+  api.gfx.fill_rect = [](int,int,int width,int h,uint32_t c){
+    if (width == 128) { ++strips; covered += h; } else if (width <= 2) ++dots; else lastColor = int(c); };
+  assert(w.load(0,0) && w.particles);
+  strips = dots = covered = drawings = 0;
+  w.camera_x = 0;
+  w.frame(100,0,true);
+  assert(cleared==12 && frameDrawn==2 && flipDrawn==ARC_FLIP_X);
+  assert(drawings==16 && drawn[0]==0 && lastColor==5);    // side by side, and under the front one
+  assert(strips==2 && covered>=42 && covered<=44);        // two thirds are still closed
+  assert(dots==3);                                        // 30 in a second
+  w.emit(w.actors[2]);
+  dots = 0;
+  w.frame(100,0,true);
+  assert(dots>=5);
+  w.frame(100,0,true);
+  strips = 0;
+  w.frame(400,0,true);
+  assert(!strips);
+  assert(w.go("two") && !w.ready());
+  w.frame(100,0,true);
+  assert(strips==2 && !w.ready());
+  covered = 0;
+  w.frame(300,0,true);
+  assert(covered>=64 && w.ready() && w.load(w.pending,0) && !w.particles && !w.opening);
+  assert(w.go("one") && w.ready());
+  assert(World::sine(90)==256 && World::sine(0)==0 && World::sine(-90)==-256 && World::sine(30)==128);
+  w.unload();
+  api.gfx = saved;
 }
 
 static void tiles() {
@@ -160,15 +209,15 @@ static void screens() {
 }
 
 int main() {
-  FakeSys api;
   arc_sys = &api.sys;
   api.memory.alloc = [](size_t bytes,int) -> void * {
-    assert(!allocs);
+    assert(allocs < 2);
     if (fail) return nullptr;
     ++allocs;
     return malloc(bytes);
   };
   api.memory.free = [](void *p) { --allocs; free(p); };
+  api.core.random32 = []() -> uint32_t { return 77; };
   api.gfx.clear = [](uint32_t){};
   api.gfx.end_frame = [](){};
   api.gfx.image = [](const ArcSprite *) { return 7; };
@@ -222,6 +271,7 @@ int main() {
   night.unload();
   w.unload();
   sounds();
+  graphics();
   tiles();
   animation();
   screens();

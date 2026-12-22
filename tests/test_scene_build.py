@@ -140,6 +140,24 @@ class SceneBuildTest(unittest.TestCase):
         for bad in (dict(volume=16), dict(pan=-101), dict(repeat=1), dict(action="pause")):
             self.fails("invalid Sound", dict(beep, **bad))
 
+    def test_graphics(self):
+        layer = dict(type="Layer", order=-2, move_x=50, move_y=0, repeat_x=True, repeat_y=False)
+        shape = dict(type="Shape", form="line-up", width=20, height=4, fill=False, color=3, mono=7)
+        smoke = dict(type="Particles", event="always", count=10, life=400, speed=30, direction=90, spread=40, gravity=-20,
+                     size=2, color=6)
+        fade = dict(type="Fade", style="blinds", time=300, color=1)
+        source = self.level(layer, shape, smoke, dict(smoke, event="touch"), dict(type="Background", color=12, mono=1), fade)
+        self.assertRegex(source, r"Layer \w+ = \{-2,50,0,true,false\}")
+        self.assertRegex(source, r"Shape \w+ = \{Form::Rise,false,3,7,20,4\}")
+        self.assertIn("{Emit::Always,10,2,6,400,30,90,40,-20},{Emit::Touch,", source)
+        self.assertIn(",0,0,12,1,true,300,1,true}", source)
+        self.setUp()
+        for wrong in (dict(layer, move_x=101), dict(shape, form="star"), dict(smoke, count=65), dict(fade, time=0)):
+            self.fails("invalid " + wrong["type"], wrong)
+        self.fails("only one of", shape, dict(type="Sprite", asset="prize"))
+        self.fails("a frame the sprite", dict(type="Sprite", asset="prize", frame=9))
+        self.assertIn(",true,0,true}", self.level(dict(type="Sprite", asset="prize", flip=True)))
+
     def test_screen(self):
         text = dict(type="Text", text="x \"{}\"", strings=None, color=7, align="center", object="hero")
         screen = dict(type="Screen", anchor="bottom")
