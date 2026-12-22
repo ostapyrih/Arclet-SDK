@@ -284,7 +284,7 @@ def main():
         zig = os.environ.get("ARCLET_ZIG")
         obj = os.path.join(obj_dir, "server.o")
         run([*([zig, "c++", "--target=wasm32-freestanding"] if zig else ["clang++", "--target=wasm32"]), "-c",
-             "-mbulk-memory", "-Oz", "-fno-exceptions", "-fno-rtti", "-I" + os.path.join(ROOT, "sdk/include"), source, "-o", obj])
+             "-std=c++20", "-ffreestanding", "-mbulk-memory", "-Oz", "-fno-exceptions", "-fno-rtti", "-I" + os.path.join(ROOT, "sdk/include"), source, "-o", obj])
         run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=262144",
              "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", obj, "-o", wasm])
         pack += ["--server", wasm]

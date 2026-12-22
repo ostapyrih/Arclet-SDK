@@ -1,5 +1,5 @@
 #include <arclet/runtime_server.h>
-#include <arclet/rpc.h>
+#include <arclet/cloud_server.h>
 static unsigned char zone;
 static unsigned mask;
 static unsigned char replies[2];
@@ -7,7 +7,7 @@ ARC_INSTANCE_KEY(n) {
   zone = packet[0];
   return n == 1 && (zone == 'a' || zone == 'b');
 }
-ARC_SESSION_ACCEPT(unsigned long long account, unsigned seat) { return seat < 2; }
+ARC_SESSION_ACCEPT(unsigned long long, unsigned seat) { return seat < 2; }
 ARC_INSTANCE_TRANSFER_ALLOWED(account, n) {
   return account == 1 && zone == 'a' && n == 6 && packet[5] == 'b';
 }
@@ -22,13 +22,13 @@ int arc_event(int kind, int seat, int size) {
   packet[3] = replies[1];
   return 4;
 }
-static int work(const arc::Rpc &r) {
-  if (!r.is("step") || r.size != 1) return -1;
+ARC_SERVER_CALL(call) {
+  if (!call.is("step") || call.size != 1) return {};
   volatile unsigned hash = 1;
   // One deliberately expensive invocation, before the move.
-  unsigned loops = r.account == 1 && r.input[0] == 5 ? 5000000 : 50;
+  unsigned loops = call.account == 1 && call.input[0] == 5 ? 5000000 : 50;
   for (unsigned i = 0; i < loops; ++i) hash = hash * 33u + i;
-  unsigned char result[2] = {(unsigned char)r.account, r.input[0]};
-  return r.commit(result);
+  const struct { unsigned char player, step; } result = {(unsigned char)call.account, call.input[0]};
+  call.reply(result);
+  return {};
 }
-ARC_RPC(work)

@@ -321,16 +321,14 @@ true, коли прийнятий ОС. Викликай `poll()` щокадру
   до 24 символів з A–Z, a–z, 0–9, дефіса та підкреслення.
   Для пошуку читай `result.entries`, `count`, `next` і `canCreate`.
   Дивись `sdk/examples/session-lab`.
-- `rpc(method, nonce, bytes, size)` приймає до 64 Б. Для повтору того самого
-  запиту протягом 24 год використовуй той самий унікальний nonce (8–12 знаків).
-  `ARC_RPC(handler)` отримує `arc::Rpc`. Поверни `r.commit(state)` або -1.
-  Метод із префіксом `shared_` має спільний стан для гри. Інші методи
-  отримують окремий стан на акаунт у захищеній колекції `rpc`. Відповідь RPC:
-  `result.count` байтів із `value()`.
+- `rpc(method, nonce, bytes, size)` викликає серверний код гри й передає до 64 Б. Якщо
+  відповідь загубилася, повтори той самий запит із тим самим унікальним nonce (8–12
+  знаків): протягом години прийде перша відповідь. Відповідь: `result.count` байтів із
+  `value()`. Перед цим один раз відкрий Database або Files, вистачить і відсутнього
+  об'єкта. Дивись «Серверний код» нижче.
 - `ARC_SESSION_INIT(unsigned capacity)` і `ARC_SESSION_ACCEPT(unsigned long long
-  account,unsigned seat)` повертають 1 для дозволу. `ARC_SESSION_RECORD("add")`
-  завантажує запис rpc/add гравця перед допуском. У `packet[0]` довжина,
-  далі дані. `arc_event` отримує JOIN, LEAVE, PACKET, TICK і FINISH. Поверни
+  account,unsigned seat)` повертають 1 для дозволу.
+  `arc_event` отримує JOIN, LEAVE, PACKET, TICK і FINISH. Поверни
   `ARC_END_SESSION` для завершення. `Players::snapshot(state,seat)` адресує стан
   одному учаснику, без seat отримають усі. Після відключення є 30 с на повернення.
 - `<arclet/netcode.h>` дає NetObject, NetVar та NetTransform. Для кожного
@@ -338,6 +336,41 @@ true, коли прийнятий ОС. Викликай `poll()` щокадру
   скільки повернув encode. Для нового учасника або після втрати бази надішли
   повний стан. На сервері перевіряй owns перед змінами. Приклад у
   `https://github.com/ostapyrih/Arclet/blob/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29/studio/tests/netcode.cpp`. Для команд із повтором є World і Players.
+
+### Серверний код
+
+`<arclet/cloud_server.h>` дає серверу гри (`server/*.cpp`) доступ до Cloud Database і Files.
+Правила обмежують лише гравців: сервер читає й пише всі дані своєї гри в поточному
+середовищі. `co_await` нічого не блокує, а код однаковий у виклику, матчі й Runtime:
+
+```cpp
+#include <arclet/cloud_server.h>
+
+arc::Task award(arc::Call &call) {
+  arc::Document<256> best;
+  auto got = co_await arc::database.get("scores", "best", best);
+  if (!got && !got.missing()) co_return;  // без reply виклик відхилено, нічого не збережено
+  best.set("score", best.integer("score") + 1);
+  if (co_await arc::database.put("scores", "best", best)) call.reply(1);
+}
+ARC_SERVER_CALL(call) { return call.is("award") ? award(call) : arc::Task{}; }
+```
+
+- `database.get/put/erase/list/all` і `files.read/write/erase/list/all`. Результат істинний
+  при успіху; є `missing()`, `conflict()` і `status`. `put(...).at(revision)` пише лише
+  поверх цієї ревізії, `.at(0)` лише створює.
+- `database.of(account)` вибирає об'єкти гравця в приватній колекції. У виклику це за
+  замовчуванням той, хто викликав; у матчі й Runtime гравця треба вказати.
+- `Document<N>` — один JSON-об'єкт: `integer`, `number`, `boolean`, `text`, `raw`, `set`,
+  `setRaw`, `remove`. `Files` зберігає сирі байти, наприклад цілу `struct`.
+- Усі записи одного виклику зберігаються разом. У матчі кожен запит зберігається окремо.
+- Runtime: почни завантаження в ARC_SESSION_INIT, приймай дії після нього, зберігай час від
+  часу й востаннє на ARC_FINISH. Сервер чекає на це збереження до 3 секунд.
+- Виклик має до 2 секунд і 50 мс CPU. Глобальним об'єктам потрібні константні початкові
+  значення. Для більших документів задай перед include ARC_CLOUD_MAILBOX (8192), для
+  більших чи численніших задач — ARC_CLOUD_MEMORY (32768).
+
+Приклад: `sdk/examples/server-demo`.
 
 ### Studio
 

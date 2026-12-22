@@ -51,7 +51,7 @@ def server_exports(wasm):
                 return result
         raise ValueError
 
-    known = {b"arc_event", b"arc_buffer", b"arc_record", b"arc_init", b"arc_accept"}
+    known = {b"arc_event", b"arc_buffer", b"arc_cloud_rpc", b"arc_init", b"arc_accept"}
     stream = BytesIO(wasm[8:])
     try:
         while section := stream.read(1):

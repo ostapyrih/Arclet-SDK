@@ -1,5 +1,5 @@
 #include <arclet/runtime_server.h>
-#include <arclet/rpc.h>
+#include <arclet/cloud_server.h>
 
 static unsigned char zone;
 static unsigned char player;
@@ -28,9 +28,7 @@ int arc_event(int kind, int seat, int size) {
   return 2;
 }
 
-static int increment(const arc::Rpc &r) {
-  if (!r.is("increment") || r.size != 1 || r.storedSize > 1) return -1;
-  unsigned char count = (r.storedSize ? r.stored[0] : 0) + r.input[0];
-  return r.commit(count);
+ARC_SERVER_CALL(call) {
+  if (call.is("increment") && call.size == 1) call.reply(call.input[0]);
+  return {};
 }
-ARC_RPC(increment)

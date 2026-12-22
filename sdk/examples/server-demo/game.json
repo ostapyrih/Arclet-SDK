@@ -1,0 +1,10 @@
+{
+  "sdk": "0.2.4",
+  "id": "server-demo", "version": "0.1.0", "type": "native",
+  "author": "Arclet", "license": "MIT",
+  "name": {"en": "Server Demo", "uk": "Демо сервера"},
+  "display": ["mono", "color"],
+  "requires": {"buttons": ["a"], "features": ["cloud-database"]},
+  "server": "server/server.cpp",
+  "sessions": {"max_players": 4, "player_create": false, "relay": false, "wasm": true}
+}

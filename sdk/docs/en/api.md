@@ -314,21 +314,53 @@ persist state; use [Cloud Database](https://ostapyrih.github.io/Arclet-Docs/clou
   start(code), resume(code) and leave(code). Codes are 12 characters.
   Check result.canCreate, count, entries and next. Disconnected seats have a
   30-second grace period.
-- rpc(method,nonce,bytes,size) takes up to 64 bytes. Retry the identical request
-  with the same unique 8–12 character nonce within 24h. ARC_RPC(handler)
-  receives arc::Rpc. Return r.commit(state) or -1. Methods starting with
-  shared_ share state across accounts. Other methods own one protected rpc
-  record per player. Read the RPC response from `value()` for `result.count` bytes.
+- rpc(method,nonce,bytes,size) calls the game's server code with up to 64 bytes. After a
+  lost reply repeat the identical request with the same unique 8–12 character nonce: for
+  an hour it returns the first answer. The answer is `value()`, `result.count` bytes. Open
+  Database or Files once first, a missing object is enough. See Server code below.
 - ARC_SESSION_INIT(unsigned capacity) and ARC_SESSION_ACCEPT(unsigned long long
-  account,unsigned seat) return 1 to accept. ARC_SESSION_RECORD("add") loads
-  the player's rpc/add state for admission. packet[0] holds length followed
-  by data. arc_event handles JOIN, LEAVE, PACKET, TICK and FINISH. Return
+  account,unsigned seat) return 1 to accept. arc_event handles JOIN, LEAVE, PACKET, TICK and FINISH. Return
   ARC_END_SESSION to close. Players::snapshot(state,seat) targets one player,
   omit seat for broadcast.
 - See `https://github.com/ostapyrih/Arclet/blob/de28d31aa0ac79bb64db90d1bc6cc7ef8fac8d29/studio/tests/netcode.cpp` for NetObject, NetVar and NetTransform.
   Retain an acknowledged Baseline per observer. Send exactly the byte count
   returned by encode. Send a full snapshot on join or lost baseline.
   Validate owns on the server. Use World and Players for retried commands.
+
+### Server code
+
+`<arclet/cloud_server.h>` gives the game's `server/*.cpp` Cloud Database and Files. Rules
+guard players only: the server reads and writes everything of its game in the current
+environment. `co_await` never blocks, and the code is the same in a call, a match and Runtime:
+
+```cpp
+#include <arclet/cloud_server.h>
+
+arc::Task award(arc::Call &call) {
+  arc::Document<256> best;
+  auto got = co_await arc::database.get("scores", "best", best);
+  if (!got && !got.missing()) co_return;  // no reply: refused, nothing is saved
+  best.set("score", best.integer("score") + 1);
+  if (co_await arc::database.put("scores", "best", best)) call.reply(1);
+}
+ARC_SERVER_CALL(call) { return call.is("award") ? award(call) : arc::Task{}; }
+```
+
+- `database.get/put/erase/list/all` and `files.read/write/erase/list/all`. The result is true
+  on success; check `missing()`, `conflict()` or `status`. `put(...).at(revision)` writes
+  only over that revision, `.at(0)` only creates.
+- `database.of(account)` picks a player's own objects in a private collection. In a call
+  that is the caller by default; a match and Runtime must name the player.
+- `Document<N>` is one JSON object: `integer`, `number`, `boolean`, `text`, `raw`, `set`,
+  `setRaw`, `remove`. `Files` keeps raw bytes, such as a whole `struct`.
+- All writes of one call are saved together. In a match each request is saved on its own.
+- Runtime: start loading in ARC_SESSION_INIT, accept input once it is loaded, save from
+  time to time, and once more on ARC_FINISH. The server waits up to 3 seconds for that save.
+- A call may take 2 seconds and 50 ms of CPU. Global objects need constant initializers.
+  Define ARC_CLOUD_MAILBOX (8192) before the include for larger documents and
+  ARC_CLOUD_MEMORY (32768) for more or larger running tasks.
+
+See `sdk/examples/server-demo`.
 
 ### Studio
 
