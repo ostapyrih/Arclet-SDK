@@ -289,7 +289,8 @@ ARC_LOCAL_LOST. Поле slot містить власне місце 0–3, play
 ### Серверна логіка
 
 Дивись sdk/examples/online-race. Укажи `"server":"server/race.cpp"` у game.json.
-Для збірки через sdk/tools/build_game.py потрібні clang++ з wasm32 і wasm-ld (lld).
+Для збірки через sdk/tools/build_game.py потрібні clang++ з wasm32 і wasm-ld (lld)
+або `ARCLET_ZIG` зі шляхом до Zig. Arclet Studio встановлює його сама.
 Підключи `<arclet/server.h>`. Реалізуй `int arc_event(int event, int seat, int size)`.
 Події ARC_JOIN, ARC_PACKET і ARC_LEAVE передають місце гравця. ARC_TICK надходить
 10 разів на секунду, ARC_FINISH завершує матч. Вхідні дані у packet. Запиши відповідь

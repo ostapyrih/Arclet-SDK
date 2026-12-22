@@ -280,10 +280,13 @@ def main():
         if not source.startswith(os.path.realpath(game_dir) + os.sep + "server" + os.sep) or not source.endswith(".cpp"):
             raise ValueError("server must be a C++ source inside the game server/ directory")
         wasm = os.path.join(obj_dir, "server.wasm")
-        run(["clang++", "--target=wasm32", "-mbulk-memory", "-Oz", "-nostdlib", "-fno-exceptions", "-fno-rtti",
-             "-I" + os.path.join(ROOT, "sdk/include"), "-Wl,--no-entry,--strip-all,--max-memory=262144",
-             "-Wl,--export-if-defined=arc_instance,--export-if-defined=arc_transfer",
-             source, "-o", wasm])
+        # clang and its linker, or both inside the one Zig program that Studio installs.
+        zig = os.environ.get("ARCLET_ZIG")
+        obj = os.path.join(obj_dir, "server.o")
+        run([*([zig, "c++", "--target=wasm32-freestanding"] if zig else ["clang++", "--target=wasm32"]), "-c",
+             "-mbulk-memory", "-Oz", "-fno-exceptions", "-fno-rtti", "-I" + os.path.join(ROOT, "sdk/include"), source, "-o", obj])
+        run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=262144",
+             "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", obj, "-o", wasm])
         pack += ["--server", wasm]
     run(pack)
 

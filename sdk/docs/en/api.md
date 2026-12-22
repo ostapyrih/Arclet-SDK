@@ -283,7 +283,8 @@ Repeat snapshots or number inputs as in the examples.
 
 See sdk/examples/online-race. Set `"server":"server/race.cpp"` in game.json.
 Building via sdk/tools/build_game.py requires clang++ with wasm32 and wasm-ld
-(lld). Include `<arclet/server.h>` and implement
+(lld), or `ARCLET_ZIG` with a path to Zig. Arclet Studio installs it for you.
+Include `<arclet/server.h>` and implement
 `int arc_event(int event, int seat, int size)`. ARC_JOIN, ARC_PACKET and
 ARC_LEAVE identify a player. ARC_TICK runs at 10 Hz. ARC_FINISH ends the match.
 Read input from packet. Write the response into the same buffer and return
