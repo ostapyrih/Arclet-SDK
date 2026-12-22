@@ -72,6 +72,9 @@ that were hit. `world.grounded(actor)` tells whether it stands on something.
 The sides of a level are walls; its top and bottom are open.
 `world.restart()` starts the scene again with the same `carry`.
 
+An instance changes values of its prefab in `overrides`: component ID to the
+fields that differ. Everything else follows the prefab.
+
 ## Numbers of the game
 
 All scenes share the numbers in `runtime.values`. `Count`, `Condition` and `Text`
@@ -93,9 +96,6 @@ Without a `Body` use `world.move`.
   for none. `world.setTile(layer, x, y, -1)` removes it when the layer `changes`.
 - `world.shake(3, 200)` shakes the view by up to 3 pixels for 200 ms.
 - `world.spawn(actor.prefab("bullet"), x, y)` makes an object from a prefab.
-
-An instance changes values of its prefab in `overrides`: component ID to the
-fields that differ. Everything else follows the prefab.
 
 ## Frame order and ownership
 
