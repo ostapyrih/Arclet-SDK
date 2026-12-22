@@ -107,6 +107,7 @@ Every font has Latin, Ukrainian and Russian Cyrillic (including ґ, є, і, ї) 
 | `snd_note(ch, wave, hz, vol, ms)` | a note; vol 0..15; ms 0 = until `snd_stop` |
 | `snd_sample(ch, s, vol)` | an int8 sample |
 | `snd_stop(ch)` | silence a channel |
+| `pan(ch, pan)` | -100 left, 0 centre, 100 right; the channel keeps it, for music too |
 | `music_play(song)`, `music_stop()`, `music_playing()` | tracker music; effects win over music on their channel |
 | `tone`, `tone_sequence`, `tone_stop`, `tone_playing` | simple one-voice sound (ArduboyTones format), channel 0 |
 | `stream_open(buffer, frames, rate)`, `stream_write(pcm, n)`, `stream_space()`, `stream_close()` | the game's own mixer: a queue of mono int16 samples, 4000–48000 Hz, played on top of the channels |
@@ -114,6 +115,12 @@ Every font has Latin, Ukrainian and Russian Cyrillic (including ґ, є, і, ї) 
 `arc::streamOpen` returns false on consoles without a PCM speaker. `buffer` is the game's memory and
 sets the delay: 1024 samples at 22050 Hz are 46 ms. Every frame write up to `streamSpace()`
 samples; `streamWrite` never waits.
+
+Stereo: `caps()->hardware` has `ARC_HW_STEREO` where left and right are heard apart. A console with
+one speaker plays both together and ignores `pan`, so a game needs no second version of its sound.
+`arc::streamOpenStereo` takes left and right in turn: its buffer holds `frames * 2` values, and
+`streamWrite` and `streamSpace` count frames. A WAV with two channels becomes a mono sample;
+`"stereo": true` in `assets.json` keeps both sides, at twice the size.
 
 A piezo plays channel 0 only. The output (none / piezo / DAC / I²S) comes from the hardware profile; the game never sees it.
 

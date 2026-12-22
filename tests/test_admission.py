@@ -42,7 +42,7 @@ class AdmissionMatrixTest(unittest.TestCase):
     def test_sdk_version_is_provenance_only(self):
         rules = build.policy()
         req = build.requirements({})
-        self.assertEqual(ac.os_floor(req["interfaces"], rules), (0, 2, 22))
+        self.assertEqual(ac.os_floor(req["interfaces"], rules), (0, 2, 25))
         info = ac.parse(build.packages()["plain"]).info()
         for sdk in ((0, 2, 0), (0, 9, 0), (3, 0, 0)):
             self.assertIsNone(ac.admit({**info, "sdk": sdk}, build.load("consoles")["mono-esp32"]))

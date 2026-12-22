@@ -16,7 +16,7 @@ from arclet_compat import (ACTIONS, BUTTONS, FORMATS, HARDWARE, INTERFACES, PANE
 # speaker) does nothing. A game always lists them as required.
 BASE = ("core", "display", "gfx", "text", "input", "audio", "saves", "memory", "resources", "achievements")
 # The version a game is built for: the headers of this SDK, 1.0 when not listed.
-CURRENT = {"audio": (1, 1), "online": (1, 1)}
+CURRENT = {"audio": (1, 2), "online": (1, 1)}
 # game.json features and what they become in the package.
 FEATURES = {
     "audio": {}, "rumble": {},

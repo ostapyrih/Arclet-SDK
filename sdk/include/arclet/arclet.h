@@ -163,10 +163,17 @@ inline void note(uint32_t ch, uint32_t wave, uint32_t hz, uint32_t vol, uint32_t
   arc_sys->audio->note(ch, wave, hz, vol, ms);
 }
 inline void music(const ArcSong &s) { ARCLET_MARK_USE(audio); arc_sys->audio->music_play(&s); }
+// -100 left, 0 centre, 100 right: for everything the channel plays. One speaker ignores it.
+inline void pan(uint32_t ch, int32_t pan) { ARCLET_MARK_USE(audio); arc_sys->audio->pan(ch, pan); }
 // The game's own mixed sound: mono int16 samples in a queue. False without a PCM speaker.
 inline bool streamOpen(int16_t *buffer, uint32_t frames, uint32_t rate) {
   ARCLET_MARK_USE(audio);
   return arc_sys->audio->stream_open(buffer, frames, rate) == 0;
+}
+// The same with left and right in turn: the buffer holds frames * 2 values.
+inline bool streamOpenStereo(int16_t *buffer, uint32_t frames, uint32_t rate) {
+  ARCLET_MARK_USE(audio);
+  return arc_sys->audio->stream_open_stereo(buffer, frames, rate) == 0;
 }
 inline uint32_t streamWrite(const int16_t *pcm, uint32_t frames) { return arc_sys->audio->stream_write(pcm, frames); }
 inline uint32_t streamSpace() { return arc_sys->audio->stream_space(); }

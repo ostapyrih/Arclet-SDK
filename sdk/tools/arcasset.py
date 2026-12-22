@@ -21,7 +21,8 @@ assets.json is a list; each entry has a "type" and a "name" (the C identifier):
   {"type": "font", "name": "big", "file": "big.txt" | "big.bdf"}     -> const ArcFont big
         (text art format: see engine/fonts/main_5x7.txt; BDF from any pixel-font editor)
   {"type": "sample", "name": "boom", "file": "boom.wav", "loop": false}
-        8/16-bit mono PCM WAV -> const ArcSample boom (int8)
+        8/16-bit PCM WAV -> const ArcSample boom (int8). "stereo": true keeps left and
+        right (twice the size); otherwise both are mixed into one
   {"type": "song", "name": "theme", "file": "theme.song"}         -> const ArcSong theme
   {"type": "strings", "name": "text", "file": "strings.json"}
         {"en": {"start": "Start"}, "uk": {"start": "Почати"}} -> const ArcStrings text and
@@ -317,15 +318,25 @@ def conv_sample(ctx, a):
         vals = [v - 128 for v in pcm]
     else:
         vals = [v >> 8 for v in struct.unpack(f"<{len(pcm) // 2}h", pcm)]
-    vals = vals[::ch]  # first channel
+    if ch not in (1, 2):
+        die(f"{a['file']}: needs one or two channels")
+    stereo = a.get("stereo", False)
+    if stereo and ch != 2:
+        die(f"{a['file']}: \"stereo\" needs a WAV with two channels")
+    vals = vals[:len(vals) // ch * ch]
+    if ch == 2 and not stereo:
+        vals = [(vals[j] + vals[j + 1]) // 2 for j in range(0, len(vals), 2)]
+    width = 2 if stereo else 1  # values in a frame
+    frames = len(vals) // width
     max_rate = a.get("max_rate", 11025)
     if rate > max_rate:  # keep samples short: drop to max_rate by picking samples
         k = rate / max_rate
-        vals = [vals[int(j * k)] for j in range(int(len(vals) / k))]
+        frames = int(frames / k)
+        vals = [vals[int(j * k) * width + side] for j in range(frames) for side in range(width)]
         rate = max_rate
     n = a["name"]
     ctx.out.append(f"static const int8_t {n}_pcm[] = {{{','.join(str(max(-128, min(127, v))) for v in vals)}}};")
-    ctx.out.append(f"static const ArcSample {n} = {{{n}_pcm, {len(vals)}, {rate}, {1 if a.get('loop') else 0}, 0}};")
+    ctx.out.append(f"static const ArcSample {n} = {{{n}_pcm, {frames}, {rate}, {1 if a.get('loop') else 0}, {width}}};")
 
 
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}

@@ -33,7 +33,7 @@ BUTTONS = dict(zip(("up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1
                     "start", "select", "l3", "r3"), (1 << n for n in range(16))))
 DPAD = 15
 HARDWARE = {"color-display": 1, "mono-display": 2, "psram": 4, "sd": 8, "speaker": 16, "piezo": 32,
-            "wifi": 64, "gamepad": 128}
+            "wifi": 64, "gamepad": 128, "stereo": 256}
 PERMITS = {"net": 1, "cloud-database": 2, "cloud-files": 4}
 POINTER = {0: "none", 1: "uses", 2: "needs"}
 SEMVER = re.compile(r"(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\Z")

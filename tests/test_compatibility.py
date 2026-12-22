@@ -73,7 +73,7 @@ class FloorTest(unittest.TestCase):
         sdk, minimum, floor, _ = resolve(ROOT, {"sdk": SDK}, ABI)
         self.assertEqual(ac.text(sdk), SDK)
         self.assertEqual(minimum, floor)
-        self.assertEqual(floor, (0, 2, 22))  # audio 1.1, which every game lists
+        self.assertEqual(floor, (0, 2, 25))  # audio 1.2, which every game lists
         declared = resolve(ROOT, {"sdk": SDK, "min_system": "9.0.0"}, ABI)
         self.assertEqual(declared[1:3], ((9, 0, 0), floor))
 

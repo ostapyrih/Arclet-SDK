@@ -162,7 +162,7 @@ extern "C" int game_main(const ArcSys *s) {{ return ++box[s->core->millis() & 7]
             info = arclet_compat.inspect(package, signed=True)
             self.assertTrue(info["server"])
             self.assertEqual(info["interfaces"]["online"], ((1, 1), True))
-            self.assertEqual(info["min_os"], (0, 2, 22))
+            self.assertEqual(info["min_os"], (0, 2, 25))
             module = package.with_name(game.id + ".server.wasm").read_bytes()
             self.assertEqual(module[:8], b"\0asm\1\0\0\0")
             self.assertNotIn(module[:64], package.read_bytes())

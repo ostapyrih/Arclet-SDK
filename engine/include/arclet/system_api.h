@@ -178,10 +178,10 @@ enum { ARC_WAVE_SQUARE = 0, ARC_WAVE_TRIANGLE = 1, ARC_WAVE_NOISE = 2, ARC_WAVE_
 #define ARC_SND_CHANNELS 4
 typedef struct ArcSample {
   const int8_t *pcm;
-  uint32_t length;   /* samples */
+  uint32_t length;   /* frames: a stereo sample has two values, left and right, in each */
   uint16_t rate;     /* Hz */
   uint8_t loop;
-  uint8_t reserved;
+  uint8_t channels;  /* 2 = stereo (audio 1.2); 0 or 1 = mono */
 } ArcSample;
 /* Tracker song: rows * channels cells of 2 bytes {note, volume_wave}.
    note: 0 = keep, 1 = note off, 12..127 = MIDI note (60 = C4).
@@ -372,8 +372,17 @@ typedef struct ArcAudioApi {
   uint32_t (*stream_write)(const int16_t *pcm, uint32_t frames);
   uint32_t (*stream_space)(void);        /* samples stream_write would take now */
   void (*stream_close)(void);
+  /* 1.2: stereo, heard where caps()->hardware has ARC_HW_STEREO. One speaker plays both
+     sides together and ignores pan.
+     pan: -100 left, 0 centre, 100 right. It belongs to the channel, for music too, and
+     stays until changed or the game exits.
+     stream_open_stereo: like stream_open, with left and right values in turn; the buffer
+     holds frames * 2 values, and stream_write and stream_space count frames. */
+  void (*pan)(uint32_t ch, int32_t pan);
+  int32_t (*stream_open_stereo)(int16_t *buffer, uint32_t frames, uint32_t rate);
 } ArcAudioApi;
 #define ARC_AUDIO_STREAM 1
+#define ARC_AUDIO_STEREO 1
 
 /* Game-task only; names are 1..32 bytes. read returns bytes (0 at EOF); list returns
    1 for an entry or 0 at end (enumerate from 0 without changing saves between calls);

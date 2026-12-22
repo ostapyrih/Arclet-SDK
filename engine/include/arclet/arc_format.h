@@ -63,7 +63,8 @@ typedef struct ArcFlashLayout {
 #define ARC_HW_PIEZO (1u << 5)    /* one square voice */
 #define ARC_HW_WIFI (1u << 6)
 #define ARC_HW_GAMEPAD (1u << 7)  /* an external gamepad is connected */
-#define ARC_HW_KNOWN 0xFFu        /* the bits this ABI names */
+#define ARC_HW_STEREO (1u << 8)   /* left and right speakers, or headphones */
+#define ARC_HW_KNOWN 0x1FFu       /* the bits this ABI names */
 
 /* What a driver provides (ArcDriverManifest.provides). */
 #define ARC_DRIVER_RENDER3D 1 /* render3d.h; version = ARC_R3D_VERSION */
