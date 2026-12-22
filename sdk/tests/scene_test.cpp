@@ -42,8 +42,8 @@ int main() {
   api.gfx.release = [](int32_t id){ assert(id==7); ++releases; };
   const Behaviour hooks{create,update,contact,nullptr,leave};
   const Field params[] = {{"target",1,Kind::Object},{"dx",1,Kind::Int},{"on",1,Kind::Bool}};
-  const Definition defs[] = {{"hero",&hooks,params,&sprite,&sprite,0,0,3},
-                             {"goal",nullptr,nullptr,&sprite,&sprite,2,0,0}};
+  const Definition defs[] = {{"hero",&hooks,params,&sprite,&sprite,0,0,3,true},
+                             {"goal",nullptr,nullptr,&sprite,&sprite,2,0,0,true}};
   const Route route[] = {{ARC_BTN_B,1}};
   const Level levels[] = {{"level",defs,route,2,1},{"menu",nullptr,nullptr,0,0}};
   World w{levels,2,1};
@@ -58,5 +58,20 @@ int main() {
   assert(w.actors[0].x==0 && !w.actors[2].def);
   fail = true;
   assert(!w.load(1,0) && !allocs && destroys==2);
+  fail = false;
+
+  // A hidden object updates but shows nothing, so it registers no image.
+  static unsigned drawn, ticks;
+  const Behaviour ghost{nullptr,[](World &, Actor &){ ++ticks; },nullptr,[](World &, Actor &){ ++drawn; }};
+  const Definition one[] = {{"ghost",&ghost,nullptr,&sprite,&sprite,0,0,0,false}};
+  const Level dark[] = {{"dark",one,nullptr,1,0}};
+  World night{dark,1,0};
+  assert(night.load(0,0));
+  night.frame(33,0,false);
+  assert(ticks==1 && drawn==0 && night.actors[0].image==0);
+  night.actors[0].visible = true;
+  night.frame(33,0,false);
+  assert(ticks==2 && drawn==1 && night.actors[0].image==7);
+  night.unload();
   w.unload();
 }
