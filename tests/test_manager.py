@@ -32,6 +32,31 @@ class ManagerTest(unittest.TestCase):
             sdk.install("9.9.9", source=ROOT)
         self.assertFalse((self.sdk.parent / "9.9.9").exists())
 
+    def test_remove(self):
+        folder = self.sdk.parent
+        (folder / "9.9.8").mkdir()
+        for pin in ("9.9.9", "../sdks", "latest", None):
+            with self.assertRaises(ValueError):
+                sdk.remove(pin)
+        with patch.object(Path, "rename", side_effect=PermissionError()), self.assertRaisesRegex(ValueError, "in use"):
+            sdk.remove(self.pin)
+        self.assertTrue((self.sdk / "sdk.json").is_file())
+        (self.sdk / "sdk.json").chmod(0o444)
+        sdk.remove(self.pin)
+        self.assertEqual([p.name for p in folder.iterdir()], ["9.9.8"])
+        with self.assertRaisesRegex(ValueError, "not installed"):
+            sdk.sdk_root(self.pin)
+        self.assertEqual(sdk.install(self.pin, source=ROOT), self.sdk)
+
+    @unittest.skipIf(os.name == "nt", "needs links")
+    def test_remove_keeps_a_linked_checkout(self):
+        outside = self.root / "checkout"
+        outside.mkdir()
+        (self.sdk.parent / "9.9.9").symlink_to(outside)
+        with self.assertRaises(ValueError):
+            sdk.remove("9.9.9")
+        self.assertTrue(outside.is_dir())
+
     def test_pin_and_template(self):
         path = self.root / "demo"
         game = sdk.Project.create(path, 'A "quoted" game', pin=self.pin)

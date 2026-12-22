@@ -209,6 +209,20 @@ def install(pin, *, source=None, commit=None, archive=None, archive_sha256=None,
     return target
 
 
+def remove(pin):
+    """Delete one installed SDK. Games pinned to it need it installed again."""
+    parent = home() / "sdks"
+    target = parent / version(pin)
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError(f"SDK {pin} is not installed")
+    # Moved aside first: an interrupted removal must not leave half of an SDK under its version.
+    with tempfile.TemporaryDirectory(dir=parent, prefix=".removed-", ignore_cleanup_errors=True) as aside:
+        try:
+            target.rename(Path(aside) / pin)
+        except PermissionError as e:
+            raise ValueError(f"SDK {pin} is in use. Close what is building with it and try again") from e
+
+
 def install_published(pin, *, sha256=None):
     """Download only a known versioned release; never follow a latest pointer."""
     from urllib import error, request
