@@ -12,6 +12,7 @@ native  - C/C++ sources with game_main(const SystemApi*), see engine/include/arc
 arduboy - an unmodified Arduboy sketch (.ino + .h/.cpp), built against the Arduboy2
           library from third_party/ with sdk/arduboy2 patches and overlays applied.
 """
+from concurrent.futures import ThreadPoolExecutor
 import glob
 import json
 import os
@@ -52,6 +53,26 @@ def run(cmd, **kw):
     r = subprocess.run(cmd, **kw)
     if r.returncode:
         sys.exit(f"build_game: failed: {' '.join(cmd[:3])} ...")
+
+
+def compile_all(commands):
+    """Several files at a time. The messages come out whole, in the order of the files.
+
+    ARCLET_COMPILER_LAUNCHER, a JSON list, is a program put in front of the compiler, such as a cache."""
+    launcher = json.loads(os.environ.get("ARCLET_COMPILER_LAUNCHER") or "[]")
+
+    def one(cmd):
+        return cmd, subprocess.run([*launcher, *cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT)
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        done = list(pool.map(one, commands))
+    for _, result in done:
+        sys.stderr.buffer.write(result.stdout)
+    sys.stderr.flush()
+    for cmd, result in done:
+        if result.returncode:
+            sys.exit(f"build_game: failed: {' '.join(cmd[:3])} ...")
 
 
 def prepare_arduboy2():
@@ -272,6 +293,7 @@ def main():
         sources.append(assembly)
     libraries = []
     elfs = []
+    commands, objects = [], {}
     for arch, tc in arches.items():
         arch_dir = os.path.join(obj_dir, arch)
         os.makedirs(arch_dir, exist_ok=True)
@@ -282,12 +304,15 @@ def main():
                 run([tc + "gcc", "-c", src, "-o", obj])
             else:
                 is_c = src.endswith(".c")
-                run([tc + ("gcc" if is_c else "g++"), *COMMON, *(C if is_c else CXX), *incs, "-c", src, "-o", obj])
+                commands.append([tc + ("gcc" if is_c else "g++"), *COMMON, *(C if is_c else CXX), *incs, "-c", src, "-o", obj])
             objs.append(obj)
+        objects[arch] = objs
+    compile_all(commands)
+    for arch, tc in arches.items():
         elf = os.path.join(BUILD, "games", f"{game_id}.{arch}.elf")
         link([tc + "gcc", "-nostdlib", "-T", os.path.join(ROOT, "sdk", "ld", "arc_module.ld"),
              "-Wl,--emit-relocs", "-Wl,--no-relax", "-Wl,--gc-sections", "-Wl,--no-undefined",
-             *objs, *libraries, "-lgcc", "-o", elf])
+             *objects[arch], *libraries, "-lgcc", "-o", elf])
         elfs += ["--elf", f"{arch}={elf}"]
     sys.path.insert(0, os.path.join(ROOT, "sdk", "tools"))
     import arckeys
