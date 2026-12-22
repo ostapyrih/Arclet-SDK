@@ -20,6 +20,11 @@ inline void change(World &w) {
   char name[64];
   int32_t value;
   while (arclet_sim_scene_change(&slot, name, &value)) {
+    if (name[0] == '#') {
+      for (unsigned i=0; i<w.named; ++i)
+        if (!strcmp(name + 1, w.names[i].name)) w.numbers[i] = value;
+      continue;
+    }
     if (slot < 0 || unsigned(slot) >= w.capacity || !w.actors[slot].alive()) continue;
     Actor &a = w.actors[slot];
     if (!strcmp(name, "@x")) a.x = a.last_x = value;
@@ -38,11 +43,13 @@ inline void inspect(World &w) {
   auto add = [&](const char *format, auto... values) {
     if (n < sizeof text) n += unsigned(snprintf(text + n, sizeof text - n, format, values...));
   };
-  add("{\"scene\":\"%s\",\"carry\":%d,\"camera\":[%d,%d],\"objects\":[", w.level->id, int(w.carry), w.camera_x, w.camera_y);
+  add("{\"scene\":\"%s\",\"carry\":%d,\"camera\":[%d,%d],\"numbers\":{", w.level->id, int(w.carry), w.camera_x, w.camera_y);
+  for (unsigned i=0; i<w.named; ++i) add("%s\"%s\":%d", i ? "," : "", w.names[i].name, int(w.numbers[i]));
+  add("},\"objects\":[");
   bool first = true;
   for (unsigned i=0; i<w.capacity && n < sizeof text - 4096; ++i) {
     const Actor &a = w.actors[i];
-    if (!a.def) continue;
+    if (!a.def || a.away) continue;
     add("%s{\"slot\":%u,\"id\":\"%s\",\"x\":%d,\"y\":%d,\"state\":%d,\"visible\":%s,\"copy\":%s", first ? "" : ",", i, a.def->id,
         int(a.x), int(a.y), int(a.state), a.visible ? "true" : "false", i >= w.level->count ? "true" : "false");
     first = false;

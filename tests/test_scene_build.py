@@ -105,13 +105,67 @@ class SceneBuildTest(unittest.TestCase):
         source = self.level(dict(type="Position2D", x=8, y=0), tiles)
         self.assertIn("_map[] = {255,0,0,255};", source)
         self.assertRegex(source, r"_solid\[\] = \{1,0,")
-        self.assertRegex(source, r'"level",objects_0,routes_0,4,1,-1,\d+,\d+\}')
+        self.assertRegex(source, r'"level",objects_0,routes_0,4,1,-1,\d+,\d+,')
         self.setUp()
         self.fails("does not have", dict(tiles, rows=["0,1"]))
         self.fails("empty tile layer", dict(tiles, rows=[]))
         self.fails("invalid tile row", dict(tiles, rows=["0,x"]))
         self.fails("invalid Tiles", dict(tiles, solid=[255]))
         self.fails("only one of", tiles, dict(type="Sprite", asset="prize"))
+
+    def values(self, **values):
+        self.change("studio.json", lambda d: d["runtime"].update(values=values))
+
+    def test_movement_and_floors(self):
+        box = dict(type="Box", width=8, height=8, solid=False, tag="foe", touches="hero")
+        body = dict(type="Body", speed_x=30, speed_y=0, gravity=600, fall=240, bounce=0, turn=True, ledges=True, face=True)
+        path = dict(type="Path", x=40, y=0, time=1000, wait=0, way="back")
+        life = dict(type="Life", time=0, outside=True, wall=False, touch=False)
+        source = self.level(box, body, life)
+        self.assertIn("const Body body_0_3 = {30,0,600,240,0,true,true,true};", source)
+        self.assertIn('"foe","hero",&body_0_3,nullptr,&life_0_3,', source)
+        self.setUp()
+        self.fails("Body needs a Box", body)
+        self.fails("only one of Body and Path", box, body, path)
+        self.fails("invalid Path", dict(path, time=0))
+        self.fails("invalid Box", dict(box, tag="two words"))
+        self.setUp()
+        self.assertIn("{40,0,1000,0,Way::Back}", self.level(dict(type="Box", width=16, height=4, solid=False, through=True), path))
+        self.setUp()
+        tiles = dict(type="Tiles", asset="prize", rows=["0"], solid=[], through=[0], changes=True)
+        self.assertRegex(self.level(tiles), r"tiles_0_3_through,nullptr,0,true\}")
+        self.setUp()
+        self.fails("does not have", dict(tiles, moving=[dict(tile=0, count=2, ms=100)]))
+
+    def test_values(self):
+        self.values(coins=dict(start=0, save=True), lives=dict(start=3, save=False))
+        source = self.level(dict(type="Count", event="press", value="lives", action="add", amount=-1),
+                            dict(type="Condition", value="coins", test="at-least", amount=5),
+                            dict(type="Condition", value="lives", test="less", amount=2))
+        self.assertIn("{{Event::Press,1,false,-1}}", source)
+        self.assertIn("{{0,Test::Least,5},{1,Test::Less,2}}", source)
+        self.assertIn('names[] = {{"coins",0,true},{"lives",3,false}};', source)
+        self.setUp()
+        self.fails("unknown value", dict(type="Condition", value="none", test="less", amount=2))
+        self.values(coins=dict(start=0))
+        self.fails("invalid value coins")
+
+    def test_spawned_prefabs(self):
+        born = dict(type="Spawner", event="every", prefab="pickup", every=500, x=4, y=0)
+        self.change("studio.json", lambda d: d["runtime"].pop("spare"))
+        # It makes copies of itself, too.
+        self.change("prefabs/pickup.prefab.json", lambda d: d["objects"][0]["components"].extend([
+            dict(born, id="more"), dict(id="dust", type="Particles", event="start", count=1, life=100, speed=1, direction=0,
+                                        spread=0, gravity=0, size=1, color=1)]))
+        source = self.level(born)
+        self.assertIn("extern const Definition made_0;", source)
+        self.assertEqual(source.count("{Birth::Every,&made_0,500,4,0}"), 2 + source.count("marker"))
+        self.assertIn("World world{levels,2,16};", source)
+        self.assertNotIn("0,0,0,0,false,0,0,false", source)  # every scene has room for the dust
+        self.setUp()
+        self.fails("unknown prefab", dict(born, prefab="nobody"))
+        self.change("prefabs/pickup.prefab.json", lambda d: d["objects"].append(dict(id="two", name="Two", components=[])))
+        self.fails("one object", born)
 
     def test_exit(self):
         way = dict(type="Exit", target="menu", entry="title", object="hero", button=None)
@@ -150,7 +204,7 @@ class SceneBuildTest(unittest.TestCase):
         self.assertRegex(source, r"Layer \w+ = \{-2,50,0,true,false\}")
         self.assertRegex(source, r"Shape \w+ = \{Form::Rise,false,3,7,20,4\}")
         self.assertIn("{Emit::Always,10,2,6,400,30,90,40,-20},{Emit::Touch,", source)
-        self.assertIn(",0,0,12,1,true,300,1,true}", source)
+        self.assertIn(",0,0,12,1,true,300,1,true,0,0,0}", source)
         self.setUp()
         for wrong in (dict(layer, move_x=101), dict(shape, form="star"), dict(smoke, count=65), dict(fade, time=0)):
             self.fails("invalid " + wrong["type"], wrong)
@@ -200,7 +254,7 @@ class SceneBuildTest(unittest.TestCase):
                      object=d["objects"][0]["id"])])]))
         source = self.level(dict(type="Camera", object="new"), prefab="pickup")
         self.assertIn('{"{}",nullptr,0,7,0,4}', source)
-        self.assertRegex(source, r'"level",objects_0,routes_0,\d,1,4,0,0\}')
+        self.assertRegex(source, r'"level",objects_0,routes_0,\d,1,4,0,0,')
         self.setUp()
         self.change("prefabs/pickup.prefab.json", lambda d: d["objects"].append(
             dict(id="watch", name="Watch", components=[

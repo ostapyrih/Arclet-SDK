@@ -208,10 +208,176 @@ static void screens() {
   w.unload();
 }
 
+static void movement() {
+  static const Behaviour hero{};
+  // Row 1 stops only from above, row 3 is the ground with a hole at its end.
+  static const uint8_t map[] = {255,255,255,255,255,255, 255,1,255,255,255,255, 255,255,255,255,255,255, 0,0,0,0,0,255};
+  static const uint8_t solid[32] = {1}, through[32] = {2};
+  static const Tiles ground{&sprite,&sprite,{6,4,8,8,map},solid,through};
+  static const Body walks{60,0,600,240,0,true,true,true}, ball{0,0,1000,0,50,false,false,false};
+  static const Path lift{0,-20,1000,500,Way::Back}, once{30,0,300,0,Way::Once};
+  Parts layer, walker, bouncer, platform, sled;
+  layer.tiles = &ground; walker.body = &walks; bouncer.body = &ball;
+  platform.path = &lift; platform.solid = true;
+  sled.path = &once; sled.through = true;
+  const Definition defs[] = {
+    {"ground",nullptr,nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
+    {"walker",nullptr,nullptr,nullptr,nullptr,&walker,20,16,8,8,0,0,true},
+    {"ball",nullptr,nullptr,nullptr,nullptr,&bouncer,8,0,4,4,0,0,true}};
+  const Definition lifts[] = {
+    {"lift",nullptr,nullptr,nullptr,nullptr,&platform,0,40,16,4,0,0,true},
+    {"rider",&hero,nullptr,nullptr,nullptr,nullptr,4,32,8,8,0,0,true},
+    {"sled",nullptr,nullptr,nullptr,nullptr,&sled,100,40,16,4,0,0,true},
+    {"other",&hero,nullptr,nullptr,nullptr,nullptr,104,32,8,8,0,0,true}};
+  const Level levels[] = {{"one",defs,nullptr,3,0,-1,48,32},{"two",lifts,nullptr,4,0,-1,0,0}};
+  World w{levels,2,0};
+  assert(w.load(0,0));
+  Actor &a = w.actors[1], &b = w.actors[2];
+  assert(a.vx==60);
+  int far = 0, lowest = 0, highest = 0;
+  for (int i=0; i<200; ++i) {
+    w.frame(33,0,false);
+    if (a.x > far) far = a.x;
+    if (b.y > lowest) lowest = b.y;
+    if (i > 20 && b.vy < highest) highest = b.vy;
+    assert(a.y==16 && a.flip==(a.vx<0) && (a.vx==60 || a.vx==-60));
+  }
+  assert(far==31 || far==32);                          // turned where the ground ends
+  assert(a.x>=0 && b.y==4 && lowest==4 && b.vy==0);  // the ball lies on the row that stops from above
+  assert(w.grounded(b));
+  b.drop = true;
+  for (int i=0; i<60; ++i) w.frame(33,0,false);
+  assert(b.y==20);
+  b.drop = false;
+  assert(w.move(b,0,-18)==0 && b.y==2);               // up through it
+  assert(w.load(1,0));
+  Actor &up = w.actors[0], &rider = w.actors[1];
+  int top = 100;
+  for (int i=0; i<40; ++i) { w.frame(25,0,false); if (up.y<top) top = up.y; assert(rider.y+8==up.y); }
+  assert(top==20 && w.actors[2].x==130 && w.actors[3].x==134);
+  for (int i=0; i<80; ++i) w.frame(25,0,false);
+  assert(up.y==40 && rider.y==32);
+  rider.y = 60; rider.x = 4; up.y = 53;               // in its way
+  w.unload();
+  assert(World::distance(Actor{}, Actor{})==0);
+  int x, y;
+  World::along(Path{100,-50,1000,0,Way::Loop}, 1500, x, y); assert(x==50 && y==-25);
+  World::along(Path{100,-50,1000,500,Way::Back}, 1200, x, y); assert(x==100 && y==-50);
+  World::along(Path{100,-50,1000,500,Way::Back}, 2000, x, y); assert(x==50 && y==-25);
+}
+
+static uint8_t disk[512];
+static int32_t onDisk = -1;
+static unsigned writes, rang;
+static void life() {
+  static const Value names[] = {{"coins",3,true},{"lives",2,false}};
+  static int32_t numbers[2];
+  static const Behaviour alarm{[](World &, Actor &a){ a.timer = 50; },nullptr,nullptr,nullptr,nullptr,nullptr,[](World &, Actor &a){ ++rang; if (rang<3) a.timer = 50; }};
+  static const Life brief{100,false,false,false}, taken{0,false,false,true}, leaves{0,true,true,false};
+  static const Count ring[] = {{Event::Touch,0,false,2}}, pay[] = {{Event::Start,1,true,9}};
+  static const Condition rich[] = {{0,Test::Least,5}}, poor[] = {{0,Test::Less,5}};
+  static const Label label{"{coins}/{lives} {x}",nullptr,0,7,0,-1};
+  static const Body flies{500,0,0,0,0,false,false,true};
+  Parts coin, player, gate, hint, bullet, gun, foe;
+  bullet.body = &flies; bullet.life = &leaves;
+  const Definition shot{"shot",nullptr,nullptr,nullptr,nullptr,&bullet,0,0,4,4,0,0,true};
+  const Spawner guns[] = {{Birth::Every,&shot,100,10,2}};
+  coin.life = &taken; coin.touches = "hero"; coin.counts = ring; coin.count_count = 1;
+  player.tag = "hero"; foe.tag = "foe";
+  gate.conditions = rich; hint.conditions = poor; gate.condition_count = hint.condition_count = 1;
+  gate.solid = true; gate.counts = pay; gate.count_count = 1; hint.label = &label;
+  gun.spawners = guns; gun.spawner_count = 1;
+  Parts passing; passing.life = &brief;
+  const Definition defs[] = {
+    {"player",&alarm,nullptr,nullptr,nullptr,&player,0,0,8,8,0,0,true},
+    {"coin",nullptr,nullptr,nullptr,nullptr,&coin,20,0,8,8,0,0,true},
+    {"foe",nullptr,nullptr,nullptr,nullptr,&foe,22,0,8,8,0,0,true},
+    {"gate",nullptr,nullptr,nullptr,nullptr,&gate,40,0,8,8,0,0,true},
+    {"hint",nullptr,nullptr,nullptr,nullptr,&hint,0,40,0,0,0,0,true},
+    {"passing",nullptr,nullptr,nullptr,nullptr,&passing,0,50,0,0,0,0,true}};
+  const Definition arms[] = {{"gun",nullptr,nullptr,nullptr,nullptr,&gun,60,10,8,8,0,0,true,0,true}};
+  const Level levels[] = {{"one",defs,nullptr,6,0,-1,0,0},{"two",arms,nullptr,1,0,-1,0,0}};
+  api.saves.read = [](const char *name, uint32_t, void *to, uint32_t size) -> int32_t {
+    assert(!strcmp(name,"values"));
+    if (onDisk > 0) memcpy(to, disk, unsigned(onDisk) < size ? onDisk : size);
+    return onDisk;
+  };
+  api.saves.begin = [](const char *, uint32_t) -> int32_t { onDisk = 0; return 0; };
+  api.saves.append = [](const void *from, uint32_t size) -> int32_t { memcpy(disk + onDisk, from, size); onDisk += size; return 0; };
+  api.saves.finish = [](int ok) -> int32_t { assert(ok); ++writes; return 0; };
+  World w{levels,2,4};
+  w.begin(names, numbers, 2);
+  assert(w.load(0,0) && w.value("coins")==3 && w.value("none")==0 && !writes);
+  Actor &hero = w.actors[0], &coins = w.actors[1], &door = w.actors[3];
+  assert(!door.alive() && !door.created && w.actors[4].alive() && !w.blocked(hero, 38, 0));
+  w.frame(60,0,false);
+  assert(coins.alive() && rang==1 && !strcmp(written,"3/2 {x}"));  // the foe does not count
+  hero.x = 14;
+  w.frame(60,0,false);
+  assert(!coins.def && w.value("coins")==5 && !w.actors[5].alive());
+  w.frame(60,0,false);
+  assert(door.alive() && w.value("lives")==9 && !w.actors[4].alive() && w.blocked(hero, 38, 0));
+  for (int i=0; i<4; ++i) w.frame(60,0,false);
+  assert(rang==3 && hero.timer==0);
+  assert(w.load(1,0) && writes==1 && onDisk==8);
+  Actor &gunner = w.actors[0];
+  assert(gunner.flip);
+  w.frame(100,0,false);
+  w.frame(10,0,false);
+  assert(w.actors[1].def==&shot && w.actors[1].vx==-500 && w.actors[1].flip && w.actors[1].x==60+8-10-4-5);
+  for (int i=0; i<60; ++i) w.frame(33,0,false);
+  unsigned shots = 0;
+  for (int i=1; i<5; ++i) shots += w.actors[i].def != nullptr;
+  assert(shots>=2 && shots<=4);                        // they leave the scene behind the screen
+  w.save();
+  assert(writes==1);                                   // nothing new
+  w.value("coins") = 8; w.unload(); w.save();
+  assert(writes==2);
+  World next{levels,2,0};
+  next.begin(names, numbers, 2);
+  assert(next.value("coins")==8 && next.value("lives")==2);
+  next.reset();
+  assert(next.value("coins")==3);
+}
+
+static void alive() {
+  static const uint8_t map[] = {0,1,255,2}, solid[32] = {2};
+  static const Moving water[] = {{0,2,100}};
+  static const Tiles ground{&sprite,&sprite,{2,2,8,8,map},solid,nullptr,water,1,true};
+  Parts layer; layer.tiles = &ground;
+  const Definition defs[] = {{"ground",nullptr,nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
+                             {"hero",nullptr,nullptr,nullptr,nullptr,nullptr,100,100,8,8,0,0,true}};
+  Level level{"one",defs,nullptr,2,0,1,1000,1000};
+  level.smooth = 100; level.free_x = 20;
+  World w{&level,1,0};
+  static uint8_t seen;
+  api.gfx.tilemap = [](int32_t,const ArcTilemap *m,int,int){ seen = m->map[0]; };
+  assert(w.load(0,0));
+  Actor &g = w.actors[0], &hero = w.actors[1];
+  assert(w.camera_x==104-64 && w.camera_y==104-32);
+  w.frame(60,0,false); assert(seen==0);
+  w.frame(60,0,false); assert(seen==1 && w.tile(g,1,1)==0);
+  w.frame(100,0,false); assert(seen==0);
+  assert(w.tile(g,1,9)==-1 && w.tile(g,9,9)==2 && w.tile(g,-1,0)==-1 && w.tile(hero,0,0)==-1);
+  Actor probe{}; probe.width = probe.height = 4;
+  assert(w.blocked(probe,9,0) && w.setTile(g,9,0,-1) && !w.blocked(probe,9,0) && !w.setTile(g,99,0,1));
+  hero.x += 10; w.look(); assert(w.camera_x==40);      // inside the free zone
+  hero.x += 100; w.look();
+  assert(w.camera_x>40 && w.camera_x<140);
+  for (int i=0; i<200; ++i) w.look();
+  assert(w.camera_x==140);
+  w.shake(3,200);
+  bool shook = false;
+  for (int i=0; i<2; ++i) { w.look(); shook |= w.camera_x!=140; assert(w.camera_x>=137 && w.camera_x<=143); }
+  assert(shook);
+  w.look(); assert(w.camera_x==140);
+  w.unload();
+}
+
 int main() {
   arc_sys = &api.sys;
   api.memory.alloc = [](size_t bytes,int) -> void * {
-    assert(allocs < 2);
+    assert(allocs < 4);
     if (fail) return nullptr;
     ++allocs;
     return malloc(bytes);
@@ -275,4 +441,8 @@ int main() {
   tiles();
   animation();
   screens();
+  movement();
+  life();
+  alive();
+  assert(!allocs);
 }
