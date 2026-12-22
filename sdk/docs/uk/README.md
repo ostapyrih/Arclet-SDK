@@ -43,7 +43,7 @@ games/<id>/
 `game.json`:
 
 ```json
-{"sdk": "0.2.1", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
+{"sdk": "0.2.2", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
  "version": "1.0.0", "author": "Me", "display": ["color", "mono"], "license": "MIT", "ram": 20000,
  "canvas": {"min": [128, 64]},
  "requires": {"buttons": ["dpad", "a"]}, "uses": {"buttons": ["b", "x"], "features": ["audio"]}}
