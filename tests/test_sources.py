@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sdk/tools"))
 import build_game  # noqa: E402
@@ -27,6 +28,13 @@ class Sources(unittest.TestCase):
     def test_a_sketch_follows_arduino(self):
         root = self.tree("game.cpp", "src/a.cpp", "src/deep/b.c", "extras/c.cpp")
         self.assertEqual(self.names(root, "arduboy"), ["game.cpp", "src/a.cpp", "src/deep/b.c"])
+
+    def test_scripts_of_scenes_are_compiled_once(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(build_game, "BUILD", work):
+            sources = build_game.prepare_project(Path(build_game.ROOT) / "sdk/examples/scene-run")[-1]
+        names = [Path(p).name for p in sources]
+        self.assertEqual(len(names), len(set(names)), names)
+        self.assertIn("scene_data.cpp", names)
 
     def test_c_files_get_a_useful_message(self):
         report = "import sys; sys.exit(\"main.o: undefined reference to `fopen'\")"

@@ -211,7 +211,8 @@ def prepare_project(project):
     sources = game_sources(src_dir, kind)
     if kind == "native":
         import scene_build
-        sources.extend(scene_build.prepare(game_dir, obj_dir))
+        found = {os.path.realpath(p) for p in sources}  # scripts lie in the project as well
+        sources += [p for p in scene_build.prepare(game_dir, obj_dir) if os.path.realpath(p) not in found]
     add_3d(meta, sources)
     if kind == "arduboy":
         lib = prepare_arduboy2()
