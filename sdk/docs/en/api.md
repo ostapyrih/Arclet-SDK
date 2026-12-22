@@ -109,6 +109,11 @@ Every font has Latin, Ukrainian and Russian Cyrillic (including ґ, є, і, ї) 
 | `snd_stop(ch)` | silence a channel |
 | `music_play(song)`, `music_stop()`, `music_playing()` | tracker music; effects win over music on their channel |
 | `tone`, `tone_sequence`, `tone_stop`, `tone_playing` | simple one-voice sound (ArduboyTones format), channel 0 |
+| `stream_open(buffer, frames, rate)`, `stream_write(pcm, n)`, `stream_space()`, `stream_close()` | the game's own mixer: a queue of mono int16 samples, 4000–48000 Hz, played on top of the channels |
+
+`arc::streamOpen` returns false on consoles without a PCM speaker. `buffer` is the game's memory and
+sets the delay: 1024 samples at 22050 Hz are 46 ms. Every frame write up to `streamSpace()`
+samples; `streamWrite` never waits.
 
 A piezo plays channel 0 only. The output (none / piezo / DAC / I²S) comes from the hardware profile; the game never sees it.
 
@@ -170,7 +175,7 @@ network is off and content is kept next to the saves.
 Create a [Developer Console](https://arclet.ostapyrih.com/developer/) project matching the ID in `game.json`.
 Run `arclet login` and `arclet upload games/my-game`. Arclet builds the sources for every console.
 
-Use Test build to send up to 2 MiB to your own console. Compare the first 12 SHA-512 characters and confirm within 30 minutes. This is a one-time offline run with temporary saves. Native code can access device memory, so only run trusted builds. For online tests create a project on a separate Development installation. Pass its URL with `--network` for login, upload and online, and register the version in the Development console.
+Use Test build to send a package to your own console; it must fit in the free storage. Compare the first 12 SHA-512 characters and confirm within 30 minutes. This is a one-time offline run with temporary saves. Native code can access device memory, so only run trusted builds. For online tests create a project on a separate Development installation. Pass its URL with `--network` for login, upload and online, and register the version in the Development console.
 
 Complete the listing, add 2–6 distinct screenshots and submit for review. Each release needs a higher version. Analytics reports player activity and downloads. Services shows monthly consumption and current game state.
 
@@ -214,6 +219,11 @@ See [Assets](assets.md#package-resources) for `game.json` settings. The `resourc
 | `size()` | Size in bytes, or `0` for a game without resources. |
 | `read(offset, buf, n)` | Read up to `n` bytes. Returns bytes read, `0` at the end, or `-1` on failure. |
 | `map()` | Read-only view valid until game exit, or `NULL` if unavailable. |
+
+`<arclet/resource_file.h>` reads the same bytes like a file, in C and C++:
+`arc_resource_open(&f, offset, size)`, `arc_resource_read`, `arc_resource_seek` and
+`arc_resource_tell`. `offset` and `size` open one entry of a packed file; `size` 0 means up
+to the end. Games have no `fopen`: use this for package data and saves for progress.
 
 Always keep a `read` path for consoles that cannot map the resource
 and for the desktop simulator.
@@ -290,8 +300,12 @@ ARC_LEAVE identify a player. ARC_TICK runs at 10 Hz. ARC_FINISH ends the match.
 Read input from packet. Write the response into the same buffer and return
 the length to broadcast (sender 255) or zero for no output.
 
-Each room has a private instance with no imports, up to 64 KiB of code,
-256 KiB linear memory, 5 ms per call and 35 ms execution per second.
+The build writes the module to `<id>.server.wasm`, next to the `.arc`. The `.arc` for
+consoles never contains it: when you upload the `.arcb`, Arclet builds the module and keeps
+it in Arclet Network.
+
+Each room has a private instance with no imports, up to 1 MiB of code,
+1 MiB linear memory, 5 ms per call and 35 ms execution per second.
 Network checks the signed Store every five minutes. Bump the game version
 on every module change. WASM matches need that exact version registered.
 

@@ -20,8 +20,8 @@ class ServerCode(unittest.TestCase):
                 obj, wasm = Path(tmp, "server.o"), Path(tmp, "server.wasm")
                 subprocess.run(["clang++", "--target=wasm32", "-c", *flags, "-Wall", "-Werror", "-I", ROOT / "sdk/include",
                                 source, "-o", obj], check=True)
-                subprocess.run(["wasm-ld", "--no-entry", "--strip-all", "--max-memory=262144", obj, "-o", wasm], check=True)
-                self.assertLess(wasm.stat().st_size, 65536)
+                subprocess.run(["wasm-ld", "--no-entry", "--strip-all", "--max-memory=1048576", obj, "-o", wasm], check=True)
+                self.assertLess(wasm.stat().st_size, 1 << 20)
                 imports = wasm.read_bytes()[8:]
                 self.assertNotEqual(imports[self.section(imports, 1)], 2)
 

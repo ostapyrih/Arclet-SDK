@@ -3,14 +3,14 @@
   "abi": "1.0",
   "base": "0.2.0",
   "game_admission": {
-    "preferred_sdk": "0.2.5",
-    "supported_sdks": ["0.2.1", "0.2.2", "0.2.3", "0.2.4", "0.2.5"]
+    "preferred_sdk": "0.2.6",
+    "supported_sdks": ["0.2.6"]
   },
   "note": "First Arclet OS of each interface version. Add a row when an OS adds a minor; update surface with the headers.",
   "surface": {
     "engine/include/arclet/abi.h": "761729994afb43b1883cba54316f223480af2534ba549502a11a33a1564b6b57",
-    "engine/include/arclet/arc_format.h": "b16c91f79e486124cfaff506f972e4241a5d8bc8b33be515b2fad2f74a9bdb11",
-    "engine/include/arclet/system_api.h": "e68abb72590369c13a0bd6117ed7eda95ce9de097b9c1a74833163ba15d7d214",
+    "engine/include/arclet/arc_format.h": "fd6ac71a5cf2fb158b38c41fd6f06bc3c9576186f2862c4a1e40060bd999c964",
+    "engine/include/arclet/system_api.h": "44e7b2b1b1d9c5f632ab67fd3d03740e3ca7e1f0089404b0da77c63df72f4d3a",
     "engine/include/arclet/local.h": "415174f6972c71f419f358fa2ba3614418503b2d089d6064147c07e479d67845",
     "engine/include/arclet/memory.h": "f75966d0349675feb07d70df431a021e5c57d4b3f7634ca4d5904b4c2ebf11ca",
     "engine/include/arclet/database_abi.h": "f2c588c5bf78d5c0571b77d72991be2a5cfb9f59f5d8bb9281e1d4d80b73b1fe",
@@ -36,7 +36,8 @@
       "1.0": "0.2.0"
     },
     "audio": {
-      "1.0": "0.2.0"
+      "1.0": "0.2.0",
+      "1.1": "0.2.22"
     },
     "saves": {
       "1.0": "0.2.0"
@@ -54,7 +55,8 @@
       "1.0": "0.2.0"
     },
     "online": {
-      "1.0": "0.2.0"
+      "1.0": "0.2.0",
+      "1.1": "0.2.22"
     },
     "database": {
       "1.0": "0.2.0"

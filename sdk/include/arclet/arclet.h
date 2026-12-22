@@ -163,6 +163,14 @@ inline void note(uint32_t ch, uint32_t wave, uint32_t hz, uint32_t vol, uint32_t
   arc_sys->audio->note(ch, wave, hz, vol, ms);
 }
 inline void music(const ArcSong &s) { ARCLET_MARK_USE(audio); arc_sys->audio->music_play(&s); }
+// The game's own mixed sound: mono int16 samples in a queue. False without a PCM speaker.
+inline bool streamOpen(int16_t *buffer, uint32_t frames, uint32_t rate) {
+  ARCLET_MARK_USE(audio);
+  return arc_sys->audio->stream_open(buffer, frames, rate) == 0;
+}
+inline uint32_t streamWrite(const int16_t *pcm, uint32_t frames) { return arc_sys->audio->stream_write(pcm, frames); }
+inline uint32_t streamSpace() { return arc_sys->audio->stream_space(); }
+inline void streamClose() { arc_sys->audio->stream_close(); }
 inline void rumble(uint32_t ms) { ARCLET_MARK_USE(rumble); arc_sys->input->rumble(ms); }
 // saves
 template <class T> bool saveRead(const char *name, T &value) {

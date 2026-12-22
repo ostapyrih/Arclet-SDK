@@ -15,6 +15,8 @@ from arclet_compat import (ACTIONS, BUTTONS, FORMATS, HARDWARE, INTERFACES, PANE
 # Every 1.0 OS has these on every board; a call with nothing to do (a tone without a
 # speaker) does nothing. A game always lists them as required.
 BASE = ("core", "display", "gfx", "text", "input", "audio", "saves", "memory", "resources", "achievements")
+# The version a game is built for: the headers of this SDK, 1.0 when not listed.
+CURRENT = {"audio": (1, 1), "online": (1, 1)}
 # game.json features and what they become in the package.
 FEATURES = {
     "audio": {}, "rumble": {},
@@ -106,14 +108,14 @@ def requirements(meta):
     for key in ("actions", "buttons", "features", "hardware"):
         use[key] |= req[key]
     use["axes"] = max(use["axes"], req["axes"])
-    interfaces = {name: ((1, 0), True) for name in BASE}
+    interfaces = {name: (CURRENT.get(name, (1, 0)), True) for name in BASE}
     permits, hw_req, hw_use = set(), set(req["hardware"]), set(use["hardware"])
     for group, required in ((use, False), (req, True)):
         for f in group["features"]:
             effect = FEATURES[f]
             if "interface" in effect:
                 name = effect["interface"]
-                interfaces[name] = ((1, 0), required or interfaces.get(name, (None, False))[1])
+                interfaces[name] = (CURRENT.get(name, (1, 0)), required or interfaces.get(name, (None, False))[1])
             if "permit" in effect:
                 permits.add(effect["permit"])
             if "hardware" in effect:

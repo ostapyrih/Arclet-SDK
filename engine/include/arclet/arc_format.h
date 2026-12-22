@@ -41,7 +41,6 @@ typedef struct ArcFlashLayout {
 #define ARC_ARCH_XTENSA_ESP32 1    /* ESP32 (LX6) */
 #define ARC_ARCH_XTENSA_ESP32S3 2  /* ESP32-S3 (LX7) */
 #define ARC_ARCH_RISCV32 3         /* ESP32-C3/C6/P4: planned */
-#define ARC_ARCH_WASM 128          /* the server segment of an online game */
 
 /* What a module is (ArcManifest.kind). A system app (the Store) gets the privileged
    ArcSystemApi (system_app.h) when its signer is trusted for it. */

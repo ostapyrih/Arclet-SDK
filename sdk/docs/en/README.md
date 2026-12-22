@@ -34,14 +34,14 @@ Install the [CLI, SDK and Xtensa toolchain](../../../README.md) first. Simulatio
 ```
 games/<id>/
   game.json      id, uk/en names, type (native | arduboy), version, author, display modes, licence
-  *.cpp, *.c     the code
+  *.cpp, *.c     the code, also in subfolders (not server/, tests/, build/, dist/, studio/)
   assets.json    (optional) assets for the converter
 ```
 
 `game.json`:
 
 ```json
-{"sdk": "0.2.5", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
+{"sdk": "0.2.6", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
  "version": "1.0.0", "author": "Me", "display": ["color", "mono"], "license": "MIT", "ram": 20000,
  "canvas": {"min": [128, 64]},
  "requires": {"buttons": ["dpad", "a"]}, "uses": {"buttons": ["b", "x"], "features": ["audio"]}}

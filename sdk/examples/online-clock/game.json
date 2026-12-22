@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.5","id": "online-clock", "name": {"en": "Online clock", "uk": "Онлайн-годинник"}, "type": "native",
+  "sdk": "0.2.6","id": "online-clock", "name": {"en": "Online clock", "uk": "Онлайн-годинник"}, "type": "native",
  "version": "0.1.0", "author": "Arclet", "display": ["color", "mono"], "license": "MIT",
  "description": {"en": "Network time, and a message of the day from the store, kept for offline.",
                  "uk": "Час з мережі і повідомлення дня з магазину, що лишається й офлайн."},

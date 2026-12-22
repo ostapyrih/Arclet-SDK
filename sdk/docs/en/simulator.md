@@ -68,7 +68,7 @@ The window needs SDL2 (`sdl2-config` on PATH): on macOS `brew install sdl2`, on 
 
 ## Local service examples
 
-Use Studio Core 0.2.9 and CLI 0.2.9 with the SDK 0.2.5 payload.
+Use Studio Core 0.2.9 and CLI 0.2.9 with the SDK 0.2.6 payload.
 Start `arclet serve --stdio` and open the example folder with
 `project.open`. These projects use temporary Local data without signing in.
 

@@ -36,14 +36,14 @@ arclet build games/my-game            # підписаний модуль games/
 ```
 games/<id>/
   game.json      id, назви uk/en, тип (native | arduboy), версія, автор, режими дисплея, ліцензія
-  *.cpp, *.c     код гри
+  *.cpp, *.c     код гри, також у вкладених теках (крім server/, tests/, build/, dist/, studio/)
   assets.json    (необов'язково) список ресурсів для конвертера
 ```
 
 `game.json`:
 
 ```json
-{"sdk": "0.2.5", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
+{"sdk": "0.2.6", "id": "my-game", "name": {"en": "My Game", "uk": "Моя гра"}, "type": "native",
  "version": "1.0.0", "author": "Me", "display": ["color", "mono"], "license": "MIT", "ram": 20000,
  "canvas": {"min": [128, 64]},
  "requires": {"buttons": ["dpad", "a"]}, "uses": {"buttons": ["b", "x"], "features": ["audio"]}}

@@ -284,7 +284,8 @@ class Project:
     def build(self, *, output=None, report=False, target=None):
         """One process and scratch directory per run. Publish only successful packages.
 
-        Without target the package holds every console architecture."""
+        Without target the package holds every console architecture. Server code is
+        built once into <id>.server.wasm next to it: consoles never receive it."""
         dest = Path(output).resolve() if output else self.path / "build"
         dest.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest, prefix=".arclet-") as tmp:
@@ -298,6 +299,8 @@ class Project:
             products = Path(tmp) / "games"
             if not (products / package).is_file():
                 raise ValueError("No matching package produced; did the project ID change?")
-            for item in products.glob("*.arc"):
+            server = self.id + ".server.wasm"
+            (dest / server).unlink(missing_ok=True)
+            for item in [*products.glob("*.arc"), *products.glob(server)]:
                 item.replace(dest / item.name)
         return dest / package

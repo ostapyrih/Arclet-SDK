@@ -26,7 +26,7 @@ MAX_BYTES = 32 * 1024 * 1024
 # Build output, local test data and local environments are never game sources.
 SKIP_TOP = {"build", "dist", "studio"}
 SKIP_DIRS = {"__pycache__", "node_modules"}
-SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".key", ".pem"}
+SKIP_SUFFIXES = {".arc", ".arcb", ".elf", ".o", ".pyc", ".wasm", ".key", ".pem"}
 
 
 @dataclass(frozen=True)

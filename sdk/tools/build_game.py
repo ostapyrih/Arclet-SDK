@@ -145,6 +145,37 @@ def add_3d(meta, sources):
         sources.append(os.path.join(ROOT, "sdk", "r3d", "r3d.cpp"))
 
 
+NOT_GAME = {"server", "build", "dist", "studio", "test", "tests", "node_modules"}
+
+
+def game_sources(src_dir, kind):
+    """Every .c and .cpp of the game. A sketch follows Arduino: its folder and all of src/."""
+    found = []
+    for folder, folders, names in os.walk(src_dir):
+        if folder == src_dir:
+            folders[:] = [d for d in folders if d == "src"] if kind == "arduboy" else [d for d in folders if d not in NOT_GAME]
+        folders[:] = [d for d in folders if not d.startswith(".")]
+        found += [os.path.join(folder, n) for n in names if n.endswith((".c", ".cpp")) and not n.startswith(".")]
+    return sorted(found)
+
+
+# <stdio.h> of the compiler declares these, but a console has no files behind them.
+NO_FILES = ("fopen", "freopen", "fread", "fwrite", "fseek", "ftell", "fclose", "open", "read", "lseek")
+
+
+def link(command):
+    """Link, and say what to use when a game calls the C file functions."""
+    done = subprocess.run(command, stderr=subprocess.PIPE, text=True, errors="replace")
+    sys.stderr.write(done.stderr)
+    if not done.returncode:
+        return
+    calls = sorted(set(re.findall(r"undefined reference to [`'](\w+)'", done.stderr)) & set(NO_FILES))
+    if calls:
+        sys.exit(f"build_game: {', '.join(calls)}: games have no C files. Read package data with arc_resource_open() "
+                 "(<arclet/resource_file.h>), keep progress with arc_save_write(), or use Cloud Files.")
+    sys.exit(f"build_game: failed: {' '.join(command[:3])} ...")
+
+
 def prepare_project(project):
     """Common native and host input plan, within a unique build directory."""
     game_dir = os.path.abspath(project)
@@ -177,7 +208,7 @@ def prepare_project(project):
         asset_dir = os.path.join(BUILD, "assets", game_id)
         arcasset.build(game_dir, os.path.join(asset_dir, "assets.h"))
         incs.append("-I" + asset_dir)
-    sources = sorted(glob.glob(os.path.join(src_dir, "*.c")) + glob.glob(os.path.join(src_dir, "*.cpp")))
+    sources = game_sources(src_dir, kind)
     if kind == "native":
         import scene_build
         sources.extend(scene_build.prepare(game_dir, obj_dir))
@@ -253,7 +284,7 @@ def main():
                 run([tc + ("gcc" if is_c else "g++"), *COMMON, *(C if is_c else CXX), *incs, "-c", src, "-o", obj])
             objs.append(obj)
         elf = os.path.join(BUILD, "games", f"{game_id}.{arch}.elf")
-        run([tc + "gcc", "-nostdlib", "-T", os.path.join(ROOT, "sdk", "ld", "arc_module.ld"),
+        link([tc + "gcc", "-nostdlib", "-T", os.path.join(ROOT, "sdk", "ld", "arc_module.ld"),
              "-Wl,--emit-relocs", "-Wl,--no-relax", "-Wl,--gc-sections", "-Wl,--no-undefined",
              *objs, *libraries, "-lgcc", "-o", elf])
         elfs += ["--elf", f"{arch}={elf}"]
@@ -279,13 +310,13 @@ def main():
         source = os.path.realpath(os.path.join(game_dir, meta["server"]))
         if not source.startswith(os.path.realpath(game_dir) + os.sep + "server" + os.sep) or not source.endswith(".cpp"):
             raise ValueError("server must be a C++ source inside the game server/ directory")
-        wasm = os.path.join(obj_dir, "server.wasm")
+        wasm = os.path.join(BUILD, "games", f"{game_id}.server.wasm")
         # clang and its linker, or both inside the one Zig program that Studio installs.
         zig = os.environ.get("ARCLET_ZIG")
         obj = os.path.join(obj_dir, "server.o")
         run([*([zig, "c++", "--target=wasm32-freestanding"] if zig else ["clang++", "--target=wasm32"]), "-c",
              "-std=c++20", "-ffreestanding", "-mbulk-memory", "-Oz", "-fno-exceptions", "-fno-rtti", "-I" + os.path.join(ROOT, "sdk/include"), source, "-o", obj])
-        run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=262144",
+        run([*([zig, "wasm-ld"] if zig else ["wasm-ld"]), "--no-entry", "--strip-all", "--max-memory=1048576",
              "--export-if-defined=arc_instance", "--export-if-defined=arc_transfer", obj, "-o", wasm])
         pack += ["--server", wasm]
     run(pack)

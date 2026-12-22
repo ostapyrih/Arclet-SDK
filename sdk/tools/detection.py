@@ -99,7 +99,7 @@ def report(meta, by_target, info, layout, wasm):
         print(f"  Check game.json for {names(missing)}: the calls are linked, the interface is not listed.")
     if wasm is not None:
         exports = server_exports(wasm)
-        print("  WASM function exports: " + ("unknown" if exports is None else names(exports)))
+        print(f"  Server module: {len(wasm)} B, not part of the package; exports: " + ("unknown" if exports is None else names(exports)))
     defaults, overrides = inferred(meta), flags(meta.get("services", {}))
     if defaults or overrides:
         enabled = [key for key, on in {**defaults, **overrides}.items() if on]

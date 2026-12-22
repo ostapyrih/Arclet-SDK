@@ -1,42 +1,42 @@
 {
   "mono-esp32": {
-    "arch": "esp32", "os": "0.2.0", "abi": [1, 0],
-    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.0",
+    "arch": "esp32", "os": "0.2.22", "abi": [1, 0],
+    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.1",
                    "saves": "1.0", "memory": "1.0", "resources": "1.0", "net": "1.0", "local": "1.0",
-                   "online": "1.0", "database": "1.0", "files": "1.0", "achievements": "1.0"},
+                   "online": "1.1", "database": "1.0", "files": "1.0", "achievements": "1.0"},
     "panel": "mono", "width": 128, "height": 64, "formats": ["index4", "index8"],
     "buttons": ["up", "down", "left", "right", "a", "b"], "axes": 0, "pointer": false,
     "hardware": ["mono-display", "piezo", "wifi"]
   },
   "color-s3": {
-    "arch": "esp32s3", "os": "0.2.0", "abi": [1, 0],
-    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.0",
+    "arch": "esp32s3", "os": "0.2.22", "abi": [1, 0],
+    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.1",
                    "saves": "1.0", "memory": "1.0", "resources": "1.0", "net": "1.0", "local": "1.0",
-                   "online": "1.0", "database": "1.0", "files": "1.0", "achievements": "1.0", "r3d": "1.0"},
+                   "online": "1.1", "database": "1.0", "files": "1.0", "achievements": "1.0", "r3d": "1.0"},
     "panel": "color", "width": 320, "height": 240, "formats": ["index4", "index8"],
     "buttons": ["up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "start", "select"],
     "axes": 2, "pointer": false, "hardware": ["color-display", "psram", "speaker", "wifi", "sd"]
   },
   "touch-portrait": {
-    "arch": "esp32s3", "os": "0.2.0", "abi": [1, 0],
-    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.0",
+    "arch": "esp32s3", "os": "0.2.22", "abi": [1, 0],
+    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.1",
                    "saves": "1.0", "memory": "1.0", "resources": "1.0", "net": "1.0", "local": "1.0",
-                   "online": "1.0", "database": "1.0", "files": "1.0", "achievements": "1.0"},
+                   "online": "1.1", "database": "1.0", "files": "1.0", "achievements": "1.0"},
     "panel": "color", "width": 240, "height": 320, "formats": ["index4", "index8"],
     "buttons": ["b"], "axes": 0, "pointer": true, "hardware": ["color-display", "speaker", "wifi"]
   },
   "color-s3-newer": {
     "arch": "esp32s3", "os": "0.3.0", "abi": [1, 1],
-    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.2", "text": "1.0", "input": "1.0", "audio": "1.0",
+    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.2", "text": "1.0", "input": "1.0", "audio": "1.1",
                    "saves": "1.0", "memory": "1.0", "resources": "1.0", "net": "1.0", "local": "1.0",
-                   "online": "1.0", "database": "1.0", "files": "1.0", "achievements": "1.0", "r3d": "1.0"},
+                   "online": "1.1", "database": "1.0", "files": "1.0", "achievements": "1.0", "r3d": "1.0"},
     "panel": "color", "width": 320, "height": 240, "formats": ["index4", "index8"],
     "buttons": ["up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "start", "select"],
     "axes": 2, "pointer": false, "hardware": ["color-display", "psram", "speaker", "wifi", "sd"]
   },
   "riscv": {
-    "arch": "riscv32", "os": "0.2.0", "abi": [1, 0],
-    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.0",
+    "arch": "riscv32", "os": "0.2.22", "abi": [1, 0],
+    "interfaces": {"core": "1.0", "display": "1.0", "gfx": "1.0", "text": "1.0", "input": "1.0", "audio": "1.1",
                    "saves": "1.0", "memory": "1.0", "resources": "1.0", "achievements": "1.0"},
     "panel": "color", "width": 320, "height": 240, "formats": ["index4", "index8"],
     "buttons": ["up", "down", "left", "right", "a", "b"], "axes": 0, "pointer": false,

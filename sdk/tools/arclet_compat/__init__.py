@@ -20,7 +20,7 @@ MAX_INTERFACES = 20
 REQUIRED = 0x8000
 
 KINDS = {0: "game", 1: "system", 2: "driver"}
-ARCH = {1: "esp32", 2: "esp32s3", 3: "riscv32", 128: "wasm"}
+ARCH = {1: "esp32", 2: "esp32s3", 3: "riscv32"}
 ARCH_ID = {name: arch for arch, name in ARCH.items()}
 INTERFACES = {"core": 1, "display": 2, "gfx": 3, "text": 4, "input": 5, "audio": 6, "saves": 7, "memory": 8,
               "resources": 9, "net": 10, "local": 11, "online": 12, "database": 13, "files": 14,
@@ -188,21 +188,20 @@ class Package:
     manifest: dict
     segments: list  # [{"arch": "esp32", "abi": (1, 0)}]
     signed: bool
+    server: bool    # the game has server code; Arclet Network keeps it, the package does not
 
     def info(self):
         """The record the CLI, the Store and Studio print and decide by."""
         m = self.manifest
-        native = [s for s in self.segments if s["arch"] != "wasm"]
-        abi = min((s["abi"] for s in native), default=ABI)
-        return {**m, "abi": abi, "arch": [s["arch"] for s in native],
-                "segments": self.segments, "wasm": any(s["arch"] == "wasm" for s in self.segments)}
+        return {**m, "abi": min(s["abi"] for s in self.segments), "arch": [s["arch"] for s in self.segments],
+                "segments": self.segments, "server": self.server}
 
 
 def parse(package, *, signed=False):
     """Validate an .arc of format 1. A pre-release package raises the `format` reason."""
     if len(package) < HEADER.size:
         raise ValueError(REASONS["format"])
-    magic, fmt, hsize, moff, msize, table, count, _ = HEADER.unpack_from(package)
+    magic, fmt, hsize, moff, msize, table, count, sessions = HEADER.unpack_from(package)
     if magic != ARC_MAGIC or fmt != FORMAT:
         raise ValueError(REASONS["format"])
     if (hsize, moff, msize, table) != (HEADER.size, HEADER.size, MANIFEST_SIZE, HEADER.size + MANIFEST_SIZE) \
@@ -218,20 +217,15 @@ def parse(package, *, signed=False):
         end = (start + code + data + 4 * relocs + 3) & ~3
         if end > len(package):
             raise ValueError("Invalid Arclet package: truncated segment")
-        if arch == 128:
-            if not 8 <= code <= 65536 or any((data, bss, entry, relocs)) or package[start:start + 8] != b"\0asm\1\0\0\0":
-                raise ValueError("Invalid Arclet package: WASM segment")
-        elif code % 4 or entry >= code:
+        if code % 4 or entry >= code:
             raise ValueError("Invalid Arclet package: native entry")
         segments.append({"arch": ARCH[arch], "abi": (major, minor)})
-    if not any(s["arch"] != "wasm" for s in segments):
-        raise ValueError("Invalid Arclet package: missing native segment")
     tail = package[end:]
     has_sig = (len(tail) == 72 and tail[:4] == b"ARSG"
                or len(tail) == 200 and tail[:4] == b"ARCC" and tail[128:132] == b"ARSG")
     if not has_sig and (tail or signed):
         raise ValueError("Missing or invalid Arclet signing envelope; rebuild and upload the original .arc")
-    return Package(end, manifest, segments, has_sig)
+    return Package(end, manifest, segments, has_sig, bool(sessions & 4))
 
 
 def inspect(path, *, signed=False):
@@ -277,7 +271,7 @@ def admit(info, console):
     c = console if isinstance(console["os"], tuple) else console_profile(console)
     if info.get("format", FORMAT) != FORMAT:
         return "format", {}
-    native = [s for s in info["segments"] if s["arch"] != "wasm"]
+    native = info["segments"]
     if not any(s["abi"][0] == c["abi"][0] for s in native):
         need = min(s["abi"] for s in native)
         return "abi", {"need": text(need), "have": text(c["abi"])}
@@ -344,7 +338,7 @@ def summary(info):
     minimum = f"Arclet OS ≥{text(info['min_os'])}"
     if tuple(info["min_os"]) > tuple(info["os_floor"]):
         minimum += f" (declared; floor {text(info['os_floor'])})"
-    arch = ", ".join(info["arch"]) + (" + WASM" if info["wasm"] else "")
+    arch = ", ".join(info["arch"]) + (" + server" if info["server"] else "")
     w, h = info["canvas"]["min"]
     return "\n".join((
         f"{minimum} · ABI {text(info['abi'])} · {arch} · built with SDK {text(info['sdk'])}",

@@ -363,7 +363,17 @@ typedef struct ArcAudioApi {
   void (*music_play)(const ArcSong *song);
   void (*music_stop)(void);
   int (*music_playing)(void);
+  /* 1.1: the game's own mixer, played on top of the four channels.
+     stream_open takes a buffer of `frames` samples that stays the game's memory until
+     stream_close or exit; 0 on success, -1 without a PCM output (a piezo) or on bad values.
+     Mono int16, 4000..48000 Hz. stream_write never waits: it copies what fits and returns
+     the samples taken. An empty queue is silent. */
+  int32_t (*stream_open)(int16_t *buffer, uint32_t frames, uint32_t rate);
+  uint32_t (*stream_write)(const int16_t *pcm, uint32_t frames);
+  uint32_t (*stream_space)(void);        /* samples stream_write would take now */
+  void (*stream_close)(void);
 } ArcAudioApi;
+#define ARC_AUDIO_STREAM 1
 
 /* Game-task only; names are 1..32 bytes. read returns bytes (0 at EOF); list returns
    1 for an entry or 0 at end (enumerate from 0 without changing saves between calls);
@@ -513,7 +523,7 @@ static inline const ArcInterface *arc_query(const ArcHost *host, uint32_t id, ui
   return host && host->query ? host->query(id, version) : (const ArcInterface *)0;
 }
 
-/* Fills *sys with every 1.0 interface the host has. A table shorter than its 1.0 layout
+/* Fills *sys with every interface the host has. A table shorter than its layout here
    is treated as missing, so a broken host can never be called past its end. */
 #define ARC_BIND_(field, type, which)                                                  \
   do {                                                                                  \
