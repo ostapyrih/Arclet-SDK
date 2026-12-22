@@ -107,7 +107,8 @@ Every font has Latin, Ukrainian and Russian Cyrillic (including ґ, є, і, ї) 
 | `snd_note(ch, wave, hz, vol, ms)` | a note; vol 0..15; ms 0 = until `snd_stop` |
 | `snd_sample(ch, s, vol)` | an int8 sample |
 | `snd_stop(ch)` | silence a channel |
-| `pan(ch, pan)` | -100 left, 0 centre, 100 right; the channel keeps it, for music too |
+| `pan(ch, pan)` | -100 left, 0 centre, 100 right, for what the game plays on the channel |
+| `music_mix(volume, pan)` | volume 0..15 (15 = as written in the song) and pan of music |
 | `music_play(song)`, `music_stop()`, `music_playing()` | tracker music; effects win over music on their channel |
 | `tone`, `tone_sequence`, `tone_stop`, `tone_playing` | simple one-voice sound (ArduboyTones format), channel 0 |
 | `stream_open(buffer, frames, rate)`, `stream_write(pcm, n)`, `stream_space()`, `stream_close()` | the game's own mixer: a queue of mono int16 samples, 4000–48000 Hz, played on top of the channels |

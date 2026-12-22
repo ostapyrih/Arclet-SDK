@@ -35,7 +35,15 @@ struct Clip {
   const ArcSample *sound;  // played when the clip starts
 };
 enum class Event : uint8_t { Start, Touch, Remove, Press };
-struct Cue { Event event; const ArcSample *sound; const ArcSong *music; };
+// Plays, or stops, one sound or song.
+struct Cue {
+  Event event;
+  const ArcSample *sound;
+  const ArcSong *music;
+  uint8_t volume;
+  int8_t pan;
+  bool repeat, stop;
+};
 // "{}" in the text shows the state of the object in `value`.
 struct Label {
   const char *text;
@@ -140,15 +148,58 @@ struct Actor {
 };
 
 // Plays a sound of the author's choice; nothing when the field is empty.
-inline void play(const ArcSample *s, uint32_t volume = 12) {
-  static uint8_t next;
+// `repeat` lasts until stop() or the end of the scene.
+struct Voices {
+  // Channel 0 belongs to notes and music; sounds take turns on the others.
+  static constexpr int kCount = ARC_SND_CHANNELS - 1;
+  const ArcSample *sound[kCount] = {};
+  ArcSample repeated[kCount] = {};  // the mixer reads it while it plays
+  bool repeats[kCount] = {};
+  uint8_t next = 0;
+  const ArcSong *song = nullptr;
+};
+inline Voices &voices() { static Voices v; return v; }
+inline void play(const ArcSample *s, uint32_t volume = 12, int32_t pan = 0, bool repeat = false) {
   if (!s) return;
   ARCLET_MARK_USE(audio);
-  // Channel 0 belongs to notes and music; sounds take turns on the others.
-  arc::sys().audio->sample(1 + next, s, volume);
-  next = (next + 1) % (ARC_SND_CHANNELS - 1);
+  Voices &v = voices();
+  int at = v.next;
+  // A sound that repeats keeps its channel while another one is left.
+  for (int i = 0; i < v.kCount && v.repeats[at]; ++i) at = (at + 1) % v.kCount;
+  v.next = uint8_t((at + 1) % v.kCount);
+  v.sound[at] = s;
+  v.repeats[at] = repeat;
+  const auto &audio = *arc::sys().audio;
+  if (repeat) {
+    audio.stop(1 + at);
+    v.repeated[at] = *s;
+    v.repeated[at].loop = 1;
+  }
+  audio.pan(1 + at, pan);
+  audio.sample(1 + at, repeat ? &v.repeated[at] : s, volume);
 }
-inline void play(const ArcSong *s) { if (s) arc::music(*s); }
+inline void stop(const ArcSample *s) {
+  Voices &v = voices();
+  for (int i = 0; s && i < v.kCount; ++i) {
+    if (v.sound[i] != s) continue;
+    arc::sys().audio->stop(1 + i);
+    v.sound[i] = nullptr;
+    v.repeats[i] = false;
+  }
+}
+// A song that plays already goes on, so the next scene can ask for the same music.
+inline void play(const ArcSong *s, uint32_t volume = 15, int32_t pan = 0) {
+  if (!s) return;
+  arc::musicMix(volume, pan);
+  if (voices().song == s && arc::sys().audio->music_playing()) return;
+  voices().song = s;
+  arc::music(*s);
+}
+inline void stop(const ArcSong *s) {
+  if (!s || voices().song != s) return;
+  arc::sys().audio->music_stop();
+  voices().song = nullptr;
+}
 
 struct World {
   const Level *levels;
@@ -279,8 +330,13 @@ struct World {
     for (unsigned i=0; i<a.def->parts->cue_count; ++i) {
       const Cue &c = a.def->parts->cues[i];
       if (c.event != event) continue;
-      scene::play(c.sound);
-      scene::play(c.music);
+      if (c.stop) {
+        scene::stop(c.sound);
+        scene::stop(c.music);
+      } else {
+        scene::play(c.sound, c.volume, c.pan, c.repeat);
+        scene::play(c.music, c.volume, c.pan);
+      }
     }
   }
   void show(Actor &a, int clip, bool held) {
@@ -429,6 +485,8 @@ struct World {
   }
   void unload() {
     leaving = true;
+    for (int i = 0; i < Voices::kCount; ++i)
+      if (voices().repeats[i]) scene::stop(voices().sound[i]);
     for (unsigned i=capacity; i>0; --i) destroy(actors[i-1]);
     // A clip may have drawn from a sheet other than the last one.
     for (unsigned i=0; level && i<level->count; ++i) {

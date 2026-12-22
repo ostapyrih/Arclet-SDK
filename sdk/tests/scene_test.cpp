@@ -29,6 +29,39 @@ static int32_t tilesDrawn, cameraX, cameraY, frameDrawn;
 static uint32_t flipDrawn;
 static char written[96];
 static const ArcSample *heard;
+static const ArcSong *song;
+static int panned, louder, stopped, begun;
+static uint32_t channel;
+
+static void sounds() {
+  static const ArcSample hum{}, step{};
+  static const ArcSong tune{}, other{};
+  const Cue cues[] = {{Event::Start,&hum,nullptr,9,-40,true,false},{Event::Start,nullptr,&tune,7,0,false,false}};
+  const Cue quiet[] = {{Event::Start,nullptr,&tune,3,0,false,false},{Event::Start,&hum,nullptr,0,0,false,true}};
+  Parts loud, next;
+  loud.cues = cues; next.cues = quiet; loud.cue_count = next.cue_count = 2;
+  const Definition one[] = {{"a",nullptr,nullptr,nullptr,nullptr,&loud,0,0,0,0,0,0,true}};
+  const Definition two[] = {{"b",nullptr,nullptr,nullptr,nullptr,&next,0,0,0,0,0,0,true}};
+  const Level levels[] = {{"one",one,nullptr,1,0,-1,0,0},{"two",two,nullptr,1,0,-1,0,0}};
+  World w{levels,2,0};
+  assert(w.load(0,0) && heard!=&hum && heard->loop==1 && panned==-40);
+  const uint32_t kept = channel;
+  assert(song==&tune && louder==7 && begun==1);
+  for (int i=0; i<4; ++i) { arc::scene::play(&step); assert(heard==&step && channel!=kept && panned==0); }
+  stopped = 0;
+  assert(w.load(1,0) && stopped==1);          // the end of the scene ends what repeats
+  assert(begun==1 && louder==3);              // the same song goes on, with the new volume
+  arc::scene::stop(&other);
+  assert(song==&tune);
+  arc::scene::play(&other);
+  assert(song==&other && begun==2);
+  arc::scene::stop(&other);
+  assert(!song);
+  arc::scene::play(&other);
+  assert(begun==3);
+  arc::scene::stop(&other);
+  w.unload();
+}
 
 static void tiles() {
   static const Behaviour hero{};
@@ -146,7 +179,13 @@ int main() {
   api.gfx.height = []{ return 64; };
   api.gfx.rect = api.gfx.fill_rect = [](int,int,int,int,uint32_t){};
   api.text.draw = [](const char *s,int,int,uint32_t,uint32_t){ strcpy(written,s); return 0; };
-  api.audio.sample = [](uint32_t,const ArcSample *s,uint32_t){ heard = s; };
+  api.audio.sample = [](uint32_t ch,const ArcSample *s,uint32_t volume){ heard = s; channel = ch; louder = int(volume); };
+  api.audio.stop = [](uint32_t){ ++stopped; };
+  api.audio.pan = [](uint32_t,int32_t pan){ panned = pan; };
+  api.audio.music_mix = [](uint32_t volume,int32_t){ louder = int(volume); };
+  api.audio.music_play = [](const ArcSong *s){ song = s; ++begun; };
+  api.audio.music_stop = []{ song = nullptr; };
+  api.audio.music_playing = []{ return song ? 1 : 0; };
   api.gfx.release = [](int32_t id){ assert(id==7); ++releases; };
   const Behaviour hooks{create,update,contact,nullptr,leave};
   const Field params[] = {{"target",1,Kind::Object},{"dx",1,Kind::Int},{"on",1,Kind::Bool}};
@@ -182,6 +221,7 @@ int main() {
   assert(ticks==2 && drawn==1 && night.actors[0].image==7);
   night.unload();
   w.unload();
+  sounds();
   tiles();
   animation();
   screens();

@@ -20,10 +20,12 @@ COMPONENTS = {
     "Transition": {"button", "target"}, "Tiles": {"asset", "rows", "solid"},
     "Box": {"width", "height", "solid"}, "Entry": {"object"},
     "Exit": {"target", "entry", "object", "button"}, "Camera": {"object"}, "Screen": {"anchor"},
-    "Animation": {"clips"}, "Sound": {"event", "asset"},
+    "Animation": {"clips"}, "Sound": {"event", "asset", "action", "volume", "pan", "repeat"},
     "Text": {"text", "strings", "color", "align", "object"}, "Button": {"target", "first"},
 }
 CLIP = {"name", "asset", "frames", "ms", "loop", "when", "next", "sound"}
+# Fields that may be left out, and what they are then.
+DEFAULTS = {"Script": {"values": {}}, "Sound": {"action": "play", "volume": 12, "pan": 0, "repeat": False}}
 SCENE_ONLY = ("Transition", "Exit", "Camera")
 
 
@@ -136,7 +138,7 @@ def shape(c, kind):
     """The fields of one component; what they refer to is checked when its scene is compiled."""
     at, name = c["id"], c["type"]
     require(name in COMPONENTS, f"{at}: unknown component")
-    required = COMPONENTS[name] - ({"values"} if name == "Script" else set())
+    required = COMPONENTS[name] - DEFAULTS.get(name, {}).keys()
     require({"id", "type"} | required <= set(c) <= {"id", "type"} | COMPONENTS[name], f"{at}: invalid component fields")
     require(kind == "scene" or name not in SCENE_ONLY, f"{at}: {name} belongs to a scene, not to a prefab")
     ok = True
@@ -154,7 +156,9 @@ def shape(c, kind):
     elif name == "Screen":
         ok = c["anchor"] in ANCHORS
     elif name == "Sound":
-        ok = c["event"] in EVENTS
+        c = {**DEFAULTS[name], **c}
+        ok = (c["event"] in EVENTS and c["action"] in ("play", "stop") and whole(c["volume"], 0, 15)
+              and whole(c["pan"], -100, 100) and type(c["repeat"]) is bool)
     elif name == "Text":
         ok = isinstance(c["text"], str) and whole(c["color"], 0, 254) and c["align"] in ALIGN
     elif name == "Button":
@@ -357,9 +361,11 @@ class Scene:
         if "Sound" in by:
             rows = []
             for c in by["Sound"]:
+                c = {**DEFAULTS["Sound"], **c.data}
                 asset = self.assets(c["asset"], ("sample", "song"), ident)
                 pair = f"nullptr,&{asset['name']}" if asset["type"] == "song" else f"&{asset['name']},nullptr"
-                rows.append(f"{{Event::{c['event'].title()},{pair}}}")
+                rows.append(f"{{Event::{c['event'].title()},{pair},{c['volume']},{c['pan']},"
+                            f"{flag(c['repeat'])},{flag(c['action'] == 'stop')}}}")
             parts["cues"], parts["cue_count"] = self.array("Cue", f"cues_{i}_{j}", rows), len(rows)
         if c := one("Text"):
             parts["label"] = self.label(c, f"label_{i}_{j}")

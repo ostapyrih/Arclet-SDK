@@ -134,6 +134,12 @@ class SceneBuildTest(unittest.TestCase):
         self.fails("invalid Animation", dict(type="Animation", clips=[dict(clip, next="gone")]))
         self.fails("expected sample", dict(type="Animation", clips=[dict(clip, sound="prize")]))
 
+    def test_sound(self):
+        beep = dict(type="Sound", event="start", asset="beep")
+        # fails() and level() bind no sounds, so only the checks of the shape are reached here.
+        for bad in (dict(volume=16), dict(pan=-101), dict(repeat=1), dict(action="pause")):
+            self.fails("invalid Sound", dict(beep, **bad))
+
     def test_screen(self):
         text = dict(type="Text", text="x \"{}\"", strings=None, color=7, align="center", object="hero")
         screen = dict(type="Screen", anchor="bottom")

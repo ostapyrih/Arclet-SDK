@@ -107,7 +107,8 @@
 | `snd_note(ch, wave, hz, vol, ms)` | нота; vol 0..15; ms 0 = до `snd_stop` |
 | `snd_sample(ch, s, vol)` | семпл (int8) |
 | `snd_stop(ch)` | тиша на каналі |
-| `pan(ch, pan)` | -100 ліворуч, 0 посередині, 100 праворуч; канал це пам'ятає, музика теж |
+| `pan(ch, pan)` | -100 ліворуч, 0 посередині, 100 праворуч, для того, що гра грає на цьому каналі |
+| `music_mix(volume, pan)` | гучність 0..15 (15 — як записано в пісні) і панорама музики |
 | `music_play(song)`, `music_stop()`, `music_playing()` | трекерна музика; ефекти мають пріоритет над музикою на своєму каналі |
 | `tone`, `tone_sequence`, `tone_stop`, `tone_playing` | простий одноголосий звук (формат ArduboyTones), канал 0 |
 | `stream_open(buffer, frames, rate)`, `stream_write(pcm, n)`, `stream_space()`, `stream_close()` | власний мікшер гри: черга моно int16, 4000–48000 Гц, звучить поверх каналів |

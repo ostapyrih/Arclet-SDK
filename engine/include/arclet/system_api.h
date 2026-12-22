@@ -374,11 +374,13 @@ typedef struct ArcAudioApi {
   void (*stream_close)(void);
   /* 1.2: stereo, heard where caps()->hardware has ARC_HW_STEREO. One speaker plays both
      sides together and ignores pan.
-     pan: -100 left, 0 centre, 100 right. It belongs to the channel, for music too, and
-     stays until changed or the game exits.
+     pan: -100 left, 0 centre, 100 right, for what the game plays on the channel.
+     music_mix: volume (0..15, 15 = as written in the song) and pan of music on all its
+     channels. Both stay until changed or the game exits.
      stream_open_stereo: like stream_open, with left and right values in turn; the buffer
      holds frames * 2 values, and stream_write and stream_space count frames. */
   void (*pan)(uint32_t ch, int32_t pan);
+  void (*music_mix)(uint32_t volume, int32_t pan);
   int32_t (*stream_open_stereo)(int16_t *buffer, uint32_t frames, uint32_t rate);
 } ArcAudioApi;
 #define ARC_AUDIO_STREAM 1

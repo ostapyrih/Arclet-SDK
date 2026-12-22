@@ -163,7 +163,9 @@ inline void note(uint32_t ch, uint32_t wave, uint32_t hz, uint32_t vol, uint32_t
   arc_sys->audio->note(ch, wave, hz, vol, ms);
 }
 inline void music(const ArcSong &s) { ARCLET_MARK_USE(audio); arc_sys->audio->music_play(&s); }
-// -100 left, 0 centre, 100 right: for everything the channel plays. One speaker ignores it.
+// Volume 0..15 (15 = as written) and pan of music.
+inline void musicMix(uint32_t volume, int32_t pan = 0) { ARCLET_MARK_USE(audio); arc_sys->audio->music_mix(volume, pan); }
+// -100 left, 0 centre, 100 right: for what the game plays on the channel. One speaker ignores it.
 inline void pan(uint32_t ch, int32_t pan) { ARCLET_MARK_USE(audio); arc_sys->audio->pan(ch, pan); }
 // The game's own mixed sound: mono int16 samples in a queue. False without a PCM speaker.
 inline bool streamOpen(int16_t *buffer, uint32_t frames, uint32_t rate) {
