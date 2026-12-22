@@ -506,14 +506,33 @@ def compile_graph(root, studio, out):
     return [str(out / "scene_data.cpp"), *[str(local(root, f)) for f in sorted((root / "scripts").rglob("*.cpp"))]]
 
 
+def entry_point(root):
+    """The source with the game's own game_main."""
+    for path in sorted(root.rglob("*")):
+        inside = path.relative_to(root)
+        if (path.suffix.lower() not in (".c", ".cpp", ".cc", ".cxx") or inside.parts[0] in ("build", "dist", "studio")
+                or any(p.startswith(".") for p in inside.parts) or path.is_symlink() or not path.is_file()):
+            continue
+        # Comments may talk about it.
+        text = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(encoding="utf-8", errors="replace"), flags=re.S)
+        if re.search(r"\bgame_main\s*\(", text):
+            return inside.as_posix()
+    return None
+
+
 def prepare(project, output):
     root, out = Path(project).resolve(), Path(output)
     path = root / "studio.json"
     if not path.exists():
         return []
     studio = load(local(root, path))
-    if "runtime" not in studio:
-        return []
+    # A game is made of scenes or of its own code. With both, one would silently win.
+    if own := entry_point(root):
+        raise ValueError(f"studio.json: a game is made of scenes or of its own code, not both, and {own} has game_main. "
+                         "To keep the code, remove studio.json and scenes. To use scenes, move the behaviour into "
+                         "scripts and remove game_main")
+    if not isinstance(studio, dict) or "runtime" not in studio:
+        raise ValueError("studio.json: missing runtime")
     try:
         return compile_graph(root, studio, out)
     except (AttributeError, KeyError, TypeError, RecursionError) as exc:

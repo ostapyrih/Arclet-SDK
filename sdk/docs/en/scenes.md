@@ -5,12 +5,12 @@ Press A to enter, A again to collect, B to return, A to reload and B to leave.
 The score is 1 on the first return and 0 on the next. The level is rebuilt
 on each entry.
 
-## Opt in
+## Scenes or code
 
-Use a native game with a schema 1 Studio graph. Add a `runtime` object to
-`studio.json` only when ready to use the generated entry point. Move existing
-gameplay into scripts and keep just one entry point. A project without
-`runtime` keeps its own `game_main`. The host and Xtensa builds both use
+A game is made of scenes or of its own code, never both. With `studio.json` it is
+a game of scenes: the SDK generates `game_main`, and behaviour lives in scripts.
+Without `studio.json` the game has its own `game_main`. A build with both stops
+and names the file with the extra `game_main`. The host and Xtensa builds both use
 `prepare_project` to compile the graph into `scene_data.h` and `scene_data.cpp`
 in the build directory. The frame loop uses tables and never reads JSON.
 

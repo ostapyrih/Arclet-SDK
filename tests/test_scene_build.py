@@ -49,10 +49,19 @@ class SceneBuildTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid object"):
             compiler.prepare(self.game, self.out)
 
-    def test_native_authoring_only(self):
+    def test_scenes_or_code(self):
+        """A game is made of scenes or of its own code; with both the build says which file is in the way."""
+        own = self.game / "main.cpp"
+        own.write_text('// int game_main()\nextern "C" int32_t game_main(const ArcSystemApi *) { return 0; }\n')
+        with self.assertRaisesRegex(ValueError, "not both, and main.cpp has game_main"):
+            compiler.prepare(self.game, self.out)
+        own.write_text("// int game_main() is made by the SDK\n")
+        compiler.prepare(self.game, self.out)
         self.change("studio.json", lambda d: d.pop("runtime"))
+        with self.assertRaisesRegex(ValueError, "studio.json"):
+            compiler.prepare(self.game, self.out)
+        (self.game / "studio.json").unlink()
         self.assertEqual(compiler.prepare(self.game, self.out), [])
-        self.assertFalse((self.out / "scene_data.h").exists())
 
     def test_typed_fields(self):
         for name, value in [("speed", True), ("speed", 2**31), ("enabled", 1), ("target", "title")]:
