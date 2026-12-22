@@ -3,8 +3,8 @@
   "abi": "1.0",
   "base": "0.2.0",
   "game_admission": {
-    "preferred_sdk": "0.2.7",
-    "supported_sdks": ["0.2.6", "0.2.7"]
+    "preferred_sdk": "0.2.8",
+    "supported_sdks": ["0.2.7", "0.2.8"]
   },
   "note": "First Arclet OS of each interface version. Add a row when an OS adds a minor; update surface with the headers.",
   "surface": {

@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.7",
+  "sdk": "0.2.8",
   "id": "scene-run",
   "name": {"en": "Scene Run", "uk": "Сцени"},
   "type": "native",
