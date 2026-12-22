@@ -3,10 +3,37 @@ import json
 from pathlib import Path
 import re
 
+NAME = "[a-zA-Z_][a-zA-Z_0-9-]*"
+BUTTONS = ("a", "b", "up", "down", "left", "right")
+ANCHORS = ("top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right")
+WHEN = ("still", "moving", "rising", "falling")
+EVENTS = ("start", "touch", "remove", "press")
+ALIGN = ("left", "center", "right")
+GRAPHIC = ("sprite", "image")
+# Asset types a studio.json/assets entry may name.
+BOUND = (*GRAPHIC, "sample", "song", "strings")
+# Fields of a script that name an asset, and what they may name.
+FIELD_ASSETS = {"sprite": GRAPHIC, "sound": ("sample",), "music": ("song",)}
+KINDS = ("int", "bool", "object", *FIELD_ASSETS, "scene")
+COMPONENTS = {
+    "Position2D": {"x", "y"}, "Sprite": {"asset"}, "Script": {"source", "values"},
+    "Transition": {"button", "target"}, "Tiles": {"asset", "rows", "solid"},
+    "Box": {"width", "height", "solid"}, "Entry": {"object"},
+    "Exit": {"target", "entry", "object", "button"}, "Camera": {"object"}, "Screen": {"anchor"},
+    "Animation": {"clips"}, "Sound": {"event", "asset"},
+    "Text": {"text", "strings", "color", "align", "object"}, "Button": {"target", "first"},
+}
+CLIP = {"name", "asset", "frames", "ms", "loop", "when", "next", "sound"}
+SCENE_ONLY = ("Transition", "Exit", "Camera")
+
 
 def require(ok, message):
     if not ok:
         raise ValueError(f"scene: {message}")
+
+
+def whole(value, low, high):
+    return type(value) is int and low <= value <= high
 
 
 def load(path):
@@ -27,12 +54,52 @@ def local(root, path):
     return path
 
 
-def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True):
+class Part:
+    """A component with the scopes its links to objects belong to: a prefab's own links
+    stay inside the instance, the values the instance changes link to what is around it."""
+
+    def __init__(self, component, scope):
+        self.data, self.scope, self.outer, self.changed = component, scope, scope, ()
+
+    def override(self, changes, outer):
+        c, result = self.data, Part(dict(self.data), self.scope)
+        known = c.get("values", {}) if c["type"] == "Script" else COMPONENTS[c["type"]]
+        for key in changes:
+            require(key in known, f"{c['id']}: unknown override {key}")
+        if c["type"] == "Script":
+            result.data["values"] = {**known, **changes}
+        else:
+            result.data.update(changes)
+        result.outer, result.changed = outer, tuple(changes)
+        return result
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def where(self, key):
+        return self.outer if key in self.changed else self.scope
+
+
+class Row:
+    """An object of the running scene. Other objects may know it by several names."""
+
+    def __init__(self, names, parts, x, y, visible, anchor):
+        self.names, self.parts = names, parts
+        self.x, self.y, self.visible, self.anchor = x, y, visible, anchor
+        self.id = names[0]
+
+
+def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, anchor=None, overrides=None, outer=""):
+    """The objects in drawing order. An instance is the first object of its prefab, with
+    the components of both; the others follow it."""
     require(doc["id"] not in ancestors, "recursive prefab")
     objects = {o["id"]: o for o in doc["objects"]}
+    overrides = overrides or {}
+    require(set(overrides) <= {c["id"] for o in doc["objects"] for c in o["components"]},
+            f"{prefix}: override of a component the prefab does not have")
     for obj in objects.values():
         x, y = offset
-        visible = shown
+        visible, screen = shown, anchor
         parent, seen = obj, set()
         while True:
             require(parent["id"] not in seen, "parent cycle")
@@ -42,16 +109,304 @@ def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True):
                 if c["type"] == "Position2D":
                     x += c["x"]
                     y += c["y"]
+                elif c["type"] == "Screen":
+                    require(screen is None, f"{obj['id']}: Screen inside another Screen")
+                    screen = c["anchor"]
             if "parent" not in parent:
                 break
             require(parent["parent"] in objects, "missing parent")
             parent = objects[parent["parent"]]
         require(-32768 <= x <= 32767 and -32768 <= y <= 32767, "position outside int16")
-        yield prefix, obj, x, y, visible
+        parts = [Part(c, prefix) for c in obj["components"]]
+        parts = [p.override(overrides[p["id"]], outer) if p["id"] in overrides else p for p in parts]
+        row, rest = Row([prefix + obj["id"]], parts, x, y, visible, screen), []
         if "prefab" in obj:
             require(obj["prefab"] in prefabs, "unknown prefab")
-            yield from flatten(prefabs[obj["prefab"]], prefabs, prefix + obj["id"] + ".",
-                               (x, y), ancestors + (doc["id"],), visible)
+            rest = list(flatten(prefabs[obj["prefab"]], prefabs, prefix + obj["id"] + ".", (x, y),
+                                ancestors + (doc["id"],), visible, screen, obj.get("overrides"), prefix))
+            if rest:
+                root = rest.pop(0)
+                inside = [p for p in root.parts if p["type"] != "Position2D"]
+                row = Row(row.names + root.names, parts + inside, root.x, root.y, root.visible, root.anchor)
+        yield row
+        yield from rest
+
+
+def shape(c, kind):
+    """The fields of one component; what they refer to is checked when its scene is compiled."""
+    at, name = c["id"], c["type"]
+    require(name in COMPONENTS, f"{at}: unknown component")
+    required = COMPONENTS[name] - ({"values"} if name == "Script" else set())
+    require({"id", "type"} | required <= set(c) <= {"id", "type"} | COMPONENTS[name], f"{at}: invalid component fields")
+    require(kind == "scene" or name not in SCENE_ONLY, f"{at}: {name} belongs to a scene, not to a prefab")
+    ok = True
+    if name == "Position2D":
+        ok = type(c["x"]) is int and type(c["y"]) is int
+    elif name == "Transition":
+        ok = c["button"] in BUTTONS
+    elif name == "Exit":
+        ok = c["button"] is None or c["button"] in BUTTONS
+    elif name == "Tiles":
+        ok = (isinstance(c["rows"], list) and all(isinstance(r, str) for r in c["rows"])
+              and isinstance(c["solid"], list) and all(whole(n, 0, 254) for n in c["solid"]))
+    elif name == "Box":
+        ok = whole(c["width"], 1, 32767) and whole(c["height"], 1, 32767) and type(c["solid"]) is bool
+    elif name == "Screen":
+        ok = c["anchor"] in ANCHORS
+    elif name == "Sound":
+        ok = c["event"] in EVENTS
+    elif name == "Text":
+        ok = isinstance(c["text"], str) and whole(c["color"], 0, 254) and c["align"] in ALIGN
+    elif name == "Button":
+        ok = type(c["first"]) is bool
+    elif name == "Animation":
+        ok = isinstance(c["clips"], list) and 0 < len(c["clips"]) <= 100
+        names = [clip.get("name") for clip in c["clips"]] if ok else []
+        ok = ok and len(set(names)) == len(names) and all(
+            set(clip) == CLIP and isinstance(clip["name"], str) and re.fullmatch(NAME, clip["name"])
+            and isinstance(clip["frames"], list) and 0 < len(clip["frames"]) <= 1000
+            and all(whole(f, 0, 65535) for f in clip["frames"]) and whole(clip["ms"], 1, 60000)
+            and type(clip["loop"]) is bool and (clip["when"] is None or clip["when"] in WHEN)
+            and (clip["next"] is None or clip["next"] in names) for clip in c["clips"])
+    require(ok, f"{at}: invalid {name}")
+
+
+def cells(component):
+    """Tile numbers of a layer by rows; -1 is empty."""
+    try:
+        rows = [[int(v) for v in row.split(",")] if row else [] for row in component["rows"]]
+    except ValueError:
+        raise ValueError(f"scene: {component['id']}: invalid tile row") from None
+    cols = max(map(len, rows), default=0)
+    require(cols and cols <= 65535 and len(rows) <= 65535, f"{component['id']}: empty tile layer")
+    require(all(-1 <= v <= 254 for row in rows for v in row), f"{component['id']}: tile numbers are -1 to 254")
+    return [row + [-1] * (cols - len(row)) for row in rows]
+
+
+def frames(root, entry):
+    """Frame size and number of frames of a sprite, from the header of its PNG."""
+    head = local(root, root / entry["file"]).read_bytes()[:24]
+    require(head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24, f"{entry['file']}: not a PNG")
+    w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    fw, fh = entry.get("frame", [w, h])
+    return fw, fh, (w // fw) * (h // fh)
+
+
+class Assets:
+    def __init__(self, root, bindings, register):
+        self.root = root
+        entries = load(root / "assets.json") if (root / "assets.json").exists() else []
+        self.entries = {a["name"]: a for a in entries}
+        require(len(self.entries) == len(entries), "duplicate asset name")
+        self.bindings = bindings
+        self.palette = [symbol(a["name"]) for a in entries if a["type"] == "palette"]
+        for key, name in bindings.items():
+            register(key)
+            require(self.entries.get(symbol(name), {}).get("type") in BOUND, f"{key}: missing asset {name}")
+
+    def __call__(self, ident, types, at):
+        require(isinstance(ident, str) and ident in self.bindings, f"{at}: unknown asset {ident}")
+        entry = self.entries[self.bindings[ident]]
+        require(entry["type"] in types, f"{at}: expected {' or '.join(types)}, not {entry['type']}")
+        return entry
+
+    def pair(self, ident, at):
+        """The C++ sprites of a graphic on Color and Mono."""
+        entry = self(ident, GRAPHIC, at)
+        name = entry["name"]
+        return ("&" + name,) * 2 if entry["type"] == "sprite" else (f"&{name}_color", f"&{name}_mono")
+
+    def sound(self, ident, at, types=("sample",)):
+        return "nullptr" if ident is None else "&" + self(ident, types, at)["name"]
+
+
+def text(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def flag(value):
+    return "true" if value else "false"
+
+
+class Scene:
+    """The tables of one scene. Names of its arrays end in the numbers of the scene and object."""
+
+    def __init__(self, number, doc, rows, slots, order, scripts, assets):
+        self.number, self.doc, self.rows, self.slots = number, doc, rows, slots
+        self.order, self.scripts, self.assets = order, scripts, assets
+        self.source, self.routes = [], {}
+        self.camera, self.width, self.height = -1, 0, 0
+        self.buttons = set()
+
+    def target(self, ident, at):
+        require(isinstance(ident, str) and ident in self.order, f"{at}: unknown scene {ident}")
+        return self.order[ident]
+
+    def slot(self, part, key, at):
+        ident = part["values"][key] if part["type"] == "Script" else part[key]
+        if ident is None:
+            return -1
+        slots = self.slots[self.doc["id"]]
+        require(isinstance(ident, str) and "." not in ident and part.where(key) + ident in slots,
+                f"{at}: unknown object {ident}")
+        return slots[part.where(key) + ident]
+
+    def array(self, kind, name, values):
+        self.source.append(f"const {kind} {name}[] = {{" + ",".join(values) + "};")
+        return name
+
+    def fields(self, c, name):
+        at = c["id"]
+        require(c["source"] in self.scripts, f"{at}: unregistered script")
+        spec, params, rows = self.scripts[c["source"]], c.data.get("values", {}), []
+        require(params.keys() == spec["fields"].keys(), f"{at}: script fields mismatch")
+        for key, kind in spec["fields"].items():
+            value, where, more = params[key], f"{at}.{key}", ""
+            if kind == "object":
+                value = self.slot(c, key, where)
+            elif kind == "scene":
+                require(value is None or value in self.order, f"{where}: unknown scene {value}")
+                more = "" if value is None else "," + text(value)
+                value = 0
+            elif kind == "sprite":
+                more = "" if value is None else "," + ",".join(self.assets.pair(value, where))
+                value = 0
+            elif kind in FIELD_ASSETS:
+                more = "" if value is None else "," + self.assets.sound(value, where, FIELD_ASSETS[kind])
+                value = 0
+            else:
+                require(type(value) is (int if kind == "int" else bool) and -2147483648 <= value <= 2147483647,
+                        f"{where}: expected {kind}")
+            rows.append(f'{{"{key}",{int(value)},Kind::{kind.title()}{more}}}')
+        if rows:
+            self.source.append(f"SCENE_VALUES Field {name}[] = {{" + ",".join(rows) + "};")
+        return "&game_scripts::" + spec["type"], name if rows else "nullptr", len(rows)
+
+    def tiles(self, c, x, y, anchor, name):
+        at = c["id"]
+        entry = self.assets(c["asset"], ("sprite",), at)
+        w, h, count = frames(self.assets.root, entry)
+        rows = cells(c)
+        require(all(v < count for row in rows for v in row), f"{at}: a tile the sprite does not have")
+        if anchor is None:
+            self.width = max(self.width, x + len(rows[0]) * w)
+            self.height = max(self.height, y + len(rows) * h)
+        mask = bytearray(32)
+        for n in c["solid"]:
+            mask[n >> 3] |= 1 << (n & 7)
+        solid = self.array("uint8_t", name + "_solid", map(str, mask)) if c["solid"] else "nullptr"
+        data = self.array("uint8_t", name + "_map", (str(v & 255) for row in rows for v in row))
+        art = "&" + entry["name"]
+        self.source.append(f"const Tiles {name} = {{{art},{art},{{{len(rows[0])},{len(rows)},{w},{h},{data}}},{solid}}};")
+        return "&" + name
+
+    def clips(self, c, name):
+        at, rows = c["id"], []
+        names = [clip["name"] for clip in c["clips"]]
+        for i, clip in enumerate(c["clips"]):
+            where = f"{at}/{clip['name']}"
+            entry = self.assets(clip["asset"], GRAPHIC, where)
+            count = frames(self.assets.root, entry)[2] if entry["type"] == "sprite" else 1
+            require(max(clip["frames"]) < count, f"{where}: a frame the sprite does not have")
+            data = self.array("uint16_t", f"{name}_{i}", map(str, clip["frames"]))
+            color, mono = self.assets.pair(clip["asset"], where)
+            when = (clip["when"] or "never").title()
+            following = -1 if clip["next"] is None else names.index(clip["next"])
+            rows.append(f'{{"{clip["name"]}",{color},{mono},{data},{len(clip["frames"])},{clip["ms"]},{flag(clip["loop"])},'
+                        f'When::{when},{following},{self.assets.sound(clip["sound"], where)}}}')
+        return self.array("Clip", name, rows)
+
+    def label(self, c, name):
+        at, strings, key = c["id"], "nullptr", 0
+        words = text(c["text"])
+        if c["strings"] is not None:
+            entry = self.assets(c["strings"], ("strings",), at)
+            table = load(local(self.assets.root, self.assets.root / entry["file"]))["en"]
+            require(c["text"] in table, f"{at}: no text {c['text']} in {entry['file']}")
+            strings, key, words = "&" + entry["name"], list(table).index(c["text"]), "nullptr"
+        self.source.append(f"const Label {name} = {{{words},{strings},{key},{c['color']},{ALIGN.index(c['align'])},"
+                           f"{self.slot(c, 'object', at)}}};")
+        return "&" + name
+
+    def object(self, j, row):
+        ident, i, x, y, visible, anchor = row.id, self.number, row.x, row.y, row.visible, row.anchor
+        by = {}
+        for c in row.parts:
+            by.setdefault(c["type"], []).append(c)
+        for name, found in by.items():
+            require(len(found) == 1 or name in ("Sound", "Transition"), f"{ident}: multiple {name} components")
+        require(sum(name in by for name in ("Sprite", "Tiles", "Animation")) <= 1,
+                f"{ident}: only one of Sprite, Tiles and Animation")
+        one = lambda name: by[name][0] if name in by else None
+        script = color = mono = fields = "nullptr"
+        count, parts = 0, {}
+        for c in by.get("Transition", []):
+            b = c["button"]
+            require(b not in self.routes, f"{ident}: button {b} has a transition already")
+            self.routes[b] = self.target(c["target"], ident)
+            self.buttons.add(b)
+        if c := one("Sprite"):
+            color, mono = self.assets.pair(c["asset"], ident)
+        if c := one("Script"):
+            script, fields, count = self.fields(c, f"fields_{i}_{j}")
+        box = one("Box") or dict(width=0, height=0, solid=False)
+        if c := one("Tiles"):
+            parts["tiles"] = self.tiles(c, x, y, anchor, f"tiles_{i}_{j}")
+        if c := one("Animation"):
+            parts["clips"], parts["clip_count"] = self.clips(c, f"clips_{i}_{j}"), len(c["clips"])
+        if "Sound" in by:
+            rows = []
+            for c in by["Sound"]:
+                asset = self.assets(c["asset"], ("sample", "song"), ident)
+                pair = f"nullptr,&{asset['name']}" if asset["type"] == "song" else f"&{asset['name']},nullptr"
+                rows.append(f"{{Event::{c['event'].title()},{pair}}}")
+            parts["cues"], parts["cue_count"] = self.array("Cue", f"cues_{i}_{j}", rows), len(rows)
+        if c := one("Text"):
+            parts["label"] = self.label(c, f"label_{i}_{j}")
+        if c := one("Button"):
+            target = -1 if c["target"] is None else self.target(c["target"], ident)
+            self.source.append(f"const Button button_{i}_{j} = {{{target},{flag(c['first'])}}};")
+            parts["button"] = f"&button_{i}_{j}"
+            self.buttons.update(("a", "up", "down", "left", "right"))
+        if c := one("Exit"):
+            require(box["width"], f"{ident}: Exit needs a Box")
+            target, entry = self.target(c["target"], ident), -1
+            if c["entry"] is not None:
+                slots = self.slots[c["target"]]
+                require(isinstance(c["entry"], str) and c["entry"] in slots, f"{ident}: unknown entry {c['entry']}")
+                entry = slots[c["entry"]]
+            button = "0" if c["button"] is None else "ARC_BTN_" + c["button"].upper()
+            if c["button"]:
+                self.buttons.add(c["button"])
+            self.source.append(f"const Exit exit_{i}_{j} = {{{target},{button},{entry},{self.slot(c, 'object', ident)}}};")
+            parts["exit"] = f"&exit_{i}_{j}"
+        if c := one("Entry"):
+            parts["arrives"] = self.slot(c, "object", ident)
+        if box["solid"]:
+            parts["solid"] = "true"
+        if c := one("Camera"):
+            require(self.camera < 0, f"{ident}: one Camera per scene")
+            self.camera = self.slot(c, "object", ident)
+        table = "nullptr"
+        if parts:
+            defaults = dict(tiles="nullptr", clips="nullptr", cues="nullptr", label="nullptr", button="nullptr",
+                            exit="nullptr", clip_count=0, cue_count=0, solid="false", arrives=-1)
+            self.source.append(f"const Parts parts_{i}_{j} = {{" + ",".join(str(v) for v in {**defaults, **parts}.values()) + "};")
+            table = f"&parts_{i}_{j}"
+        place = 0 if anchor is None else 1 + ANCHORS.index(anchor)
+        return (f'{{"{ident}",{script},{fields},{color},{mono},{table},{x},{y},{box["width"]},{box["height"]},'
+                f"{count},{place},{flag(visible)}}}")
+
+    def compile(self):
+        i = self.number
+        actors = [self.object(j, row) for j, row in enumerate(self.rows)]
+        table = self.array("Definition", f"objects_{i}", ("\n" + a for a in actors)) if actors else "nullptr"
+        route = "nullptr"
+        if self.routes:
+            route = self.array("Route", f"routes_{i}", (f"{{ARC_BTN_{b.upper()},{t}}}" for b, t in self.routes.items()))
+        require(self.width <= 32767 and self.height <= 32767, f"{self.doc['id']}: larger than 32767 pixels")
+        return (f'{{"{self.doc["id"]}",{table},{route},{len(actors)},{len(self.routes)},'
+                f"{self.camera},{self.width},{self.height}}}")
 
 
 def compile_graph(root, studio, out):
@@ -61,11 +416,11 @@ def compile_graph(root, studio, out):
     require(set(studio) == {"schema", "start", "assets", "runtime"}, "invalid studio.json fields")
     require(type(studio["schema"]) is int and studio["schema"] == 1, "unsupported schema")
     spare = settings.get("spare", 0)
-    require(type(spare) is int and 0 <= spare <= 65535, "invalid spare capacity")
+    require(whole(spare, 0, 65535), "invalid spare capacity")
     ids = set()
+
     def register(ident):
-        require(isinstance(ident, str) and re.fullmatch("[a-zA-Z_][a-zA-Z_0-9-]*", ident)
-                and ident not in ids, f"invalid or duplicate ID {ident}")
+        require(isinstance(ident, str) and re.fullmatch(NAME, ident) and ident not in ids, f"invalid or duplicate ID {ident}")
         ids.add(ident)
 
     scenes, prefabs = {}, {}
@@ -78,41 +433,23 @@ def compile_graph(root, studio, out):
             register(doc["id"])
             dest[doc["id"]] = doc
             for obj in doc["objects"]:
-                require(set(obj) <= {"id", "name", "components", "parent", "prefab", "visible"}
-                        and type(obj.get("visible", True)) is bool
+                require(set(obj) <= {"id", "name", "components", "parent", "prefab", "overrides", "visible"}
+                        and type(obj.get("visible", True)) is bool and isinstance(obj.get("overrides", {}), dict)
+                        and ("prefab" in obj or "overrides" not in obj)
                         and isinstance(obj["name"], str) and isinstance(obj["components"], list),
                         f"{path}: invalid object")
                 register(obj["id"])
-                for single in ("Sprite", "Script"):
-                    require(sum(c["type"] == single for c in obj["components"]) <= 1,
-                            f"{obj['id']}: multiple {single} components")
                 for c in obj["components"]:
                     register(c["id"])
-                    allowed = {"Position2D": {"x", "y"}, "Transition": {"button", "target"},
-                               "Sprite": {"asset"}, "Script": {"source", "values"}}
-                    require(c["type"] in allowed and set(c) <= {"id", "type"} | allowed[c["type"]],
-                            f"{c['id']}: invalid component fields")
-                    if c["type"] == "Position2D":
-                        require(all(type(c[k]) is int for k in ("x", "y")), "expected integer coordinates")
-                    elif c["type"] == "Transition":
-                        require(kind == "scene", "transition inside prefab")
-                    else:
-                        require(c["type"] in ("Script", "Sprite"), "unknown component")
-    for prefab in prefabs.values():
-        for _ in flatten(prefab, prefabs):
-            pass
-    order = list(scenes)
-    require(studio["start"] in order and len(order) <= 65535, "invalid start or scene count")
-    assets = load(root / "assets.json") if (root / "assets.json").exists() else []
-    names = {a["name"]: a["type"] for a in assets}
-    require(len(names) == len(assets), "duplicate asset name")
-    for key, name in studio["assets"].items():
-        register(key)
-        require(names.get(symbol(name)) in ("sprite", "image"), "missing graphic")
-    palette = [symbol(a["name"]) for a in assets if a["type"] == "palette"]
-    source = ['#include "scene_data.h"', '#include <stdio.h>']
-    if assets:
-        source.append('#include "assets.h"')
+                    shape(c, kind)
+    rows = {ident: list(flatten(doc, prefabs)) for ident, doc in {**prefabs, **scenes}.items()}
+    for row in (row for found in rows.values() for row in found):
+        for part in row.parts:
+            shape(part.data, "scene")  # again with the values of the instance
+    order = {ident: i for i, ident in enumerate(scenes)}
+    require(studio["start"] in order and len(order) <= 32767, "invalid start or scene count")
+    assets = Assets(root, studio["assets"], register)
+
     header = ["#pragma once", "#include <arclet/scene.h>", "namespace game_scripts {"]
     scripts = settings.get("scripts", {})
     types = set()
@@ -127,81 +464,43 @@ def compile_graph(root, studio, out):
         header.append(f"extern const arc::scene::Behaviour {name};")
         for field, kind in spec["fields"].items():
             symbol(field)
-            require(kind in ("int", "bool", "object"), "unknown field type")
+            require(kind in KINDS, f"{path}: unknown type of field {field}")
     header.append("}")
-    source += ["namespace {", "using namespace arc::scene;"]
-    levels = []
-    buttons = set()
-    for i, doc in enumerate(scenes.values()):
-        rows = list(flatten(doc, prefabs))
-        require(len(rows) + spare <= 65535, "too many actors")
-        slots = {prefix + obj["id"]: j for j, (prefix, obj, *_) in enumerate(rows)}
-        actors, routes = [], {}
-        for j, (prefix, obj, x, y, visible) in enumerate(rows):
-            ident = prefix + obj["id"]
-            script = color = mono = fields = "nullptr"
-            values = []
-            for c in obj["components"]:
-                if c["type"] == "Transition":
-                    b = c["button"]
-                    target = c["target"]
-                    require(b in ("a", "b", "up", "down", "left", "right") and b not in routes
-                            and target in scenes, f"{ident}: invalid transition")
-                    routes[b] = order.index(target)
-                    buttons.add(b)
-                elif c["type"] == "Sprite":
-                    require(color == "nullptr", f"{ident}: multiple sprites")
-                    name = studio["assets"][c["asset"]]
-                    if names[name] == "sprite":
-                        color = mono = "&" + name
-                    else:
-                        color, mono = "&" + name + "_color", "&" + name + "_mono"
-                elif c["type"] == "Script":
-                    require(script == "nullptr" and c["source"] in scripts, f"{ident}: unregistered or duplicate script")
-                    spec = scripts[c["source"]]
-                    script = "&game_scripts::" + spec["type"]
-                    params = c.get("values", {})
-                    require(params.keys() == spec["fields"].keys(), f"{ident}: script fields mismatch")
-                    for name, kind in spec["fields"].items():
-                        value = params[name]
-                        if kind == "object":
-                            require(isinstance(value, str) and "." not in value and prefix + value in slots, f"{ident}.{name}: unknown object")
-                            value = slots[prefix + value]
-                        else:
-                            require(type(value) is (int if kind == "int" else bool) and
-                                    -2147483648 <= value <= 2147483647, f"{ident}.{name}: expected {kind}")
-                        values.append(f'{{"{name}",{int(value)},Kind::{kind.title()}}}')
-                    if values:
-                        fields = f"fields_{i}_{j}"
-                        source.append(f"const Field {fields}[] = {{" + ",".join(values) + "};")
-            actors.append(f'{{"{ident}",{script},{fields},{color},{mono},{x},{y},{len(values)},{str(visible).lower()}}}')
-        if actors:
-            source.append(f"const Definition objects_{i}[] = {{" + ",\n".join(actors) + "};")
-        if routes:
-            code = ",".join(f"{{ARC_BTN_{b.upper()},{target}}}" for b, target in routes.items())
-            source.append(f"const Route routes_{i}[] = {{{code}}};")
-        table = f"objects_{i}" if actors else "nullptr"
-        route = f"routes_{i}" if routes else "nullptr"
-        levels.append(f'{{"{doc["id"]}",{table},{route},{len(actors)},{len(routes)}}}')
+
+    source = ['#include "scene_data.h"', "#include <stdio.h>"]
+    if assets.entries:
+        source.append('#include "assets.h"')
+    # In the simulator Studio changes values of a running game.
+    source += ["#ifdef ARCLET_SIM_SCENE", "#include <arclet/detail/scene_inspect.h>", "#define SCENE_VALUES static",
+               "#else", "#define SCENE_VALUES const", "#endif",
+               "namespace {", "using namespace arc::scene;"]
+    slots = {ident: {name: j for j, row in enumerate(rows[ident]) for name in row.names} for ident in scenes}
+    levels, buttons = [], set()
+    for ident, doc in scenes.items():
+        require(len(rows[ident]) + spare <= 32767, "too many actors")
+        scene = Scene(order[ident], doc, rows[ident], slots, order, scripts, assets)
+        levels.append(scene.compile())
+        source += scene.source
+        buttons |= scene.buttons
     source.append("const Level levels[] = {" + ",\n".join(levels) + "};\n}")
-    source += ['extern "C" int game_main(const ArcSys *sys) {', 'if (arc::openCanvas()!=0) return 1;',
-               'arc::frameRate(30);', 'const bool mono=arc::monoPanel();',
-               f'arc::scene::World world{{levels,{len(order)},{spare}}};']
-    if palette:
-        source.append(f'sys->gfx->palette(0,{palette[-1]}_count,{palette[-1]});')
-    for b in sorted(buttons):
-        source.append(f'ARCLET_MARK_BUTTONS(ARC_BTN_{b.upper()});')
-    source += [f'world.pending={order.index(studio["start"])};', 'while (arc::running()) {',
-               'if (world.pending>=0) {', 'const auto start=sys->core->micros();',
-               'if (!world.load(world.pending,world.nextCarry)) return 2;']
+    source += ['extern "C" int game_main(const ArcSys *sys) {', "if (arc::openCanvas()!=0) return 1;",
+               "arc::frameRate(30);", "const bool mono=arc::monoPanel();",
+               f"arc::scene::World world{{levels,{len(order)},{spare}}};"]
+    if assets.palette:
+        source.append(f"sys->gfx->palette(0,{assets.palette[-1]}_count,{assets.palette[-1]});")
+    source += [f"ARCLET_MARK_BUTTONS(ARC_BTN_{b.upper()});" for b in sorted(buttons)]
+    source += [f"world.pending={order[studio['start']]};", "while (arc::running()) {",
+               "if (world.pending>=0) {", "const auto start=sys->core->micros();",
+               "if (!world.load(world.pending,world.nextCarry,world.nextEntry)) return 2;"]
     if settings.get("metrics"):
-        source += ['const auto us=sys->core->micros()-start;', 'ArcMemoryStats mem{}; sys->memory->stats(&mem);',
+        source += ["const auto us=sys->core->micros()-start;", "ArcMemoryStats mem{}; sys->memory->stats(&mem);",
                    'char msg[128]; snprintf(msg,sizeof msg,"SCENE %s us=%u used=%u peak=%u",world.level->id,'
-                   'unsigned(us),unsigned(mem.internal.used),unsigned(mem.internal.peak)); sys->core->log(msg);']
+                   "unsigned(us),unsigned(mem.internal.used),unsigned(mem.internal.peak)); sys->core->log(msg);"]
     else:
-        source.append('(void)start;')
-    source += ['}', 'const auto dt=arc::nextFrame();', 'world.frame(dt,sys->input->pressed(),mono);',
-               '}', 'world.unload();', 'return 0;', '}']
+        source.append("(void)start;")
+    source += ["}", "const auto dt=arc::nextFrame();", "#ifdef ARCLET_SIM_SCENE", "arc::scene::change(world);", "#endif",
+               "world.frame(dt,sys->input->pressed(),mono);",
+               "#ifdef ARCLET_SIM_SCENE", "arc::scene::inspect(world);", "#endif", "}", "world.unload();", "return 0;", "}"]
     (out / "scene_data.h").write_text("\n".join(header)+"\n", encoding="utf-8")
     (out / "scene_data.cpp").write_text("\n".join(source)+"\n", encoding="utf-8")
     return [str(out / "scene_data.cpp"), *[str(local(root, f)) for f in sorted((root / "scripts").rglob("*.cpp"))]]

@@ -29,7 +29,7 @@ class SceneBuildTest(unittest.TestCase):
         self.assertEqual([Path(p).name for p in files], ["scene_data.cpp", "menu.cpp", "play.cpp"])
         self.assertFalse(list(self.game.rglob("scene_data.*")))
         source = (self.out / "scene_data.cpp").read_text()
-        self.assertIn("marker.hint", source)
+        self.assertIn('"marker"', source)
         self.assertNotIn(".json", source)
         compiler.prepare(self.game, self.out)
         self.assertEqual(source, (self.out / "scene_data.cpp").read_text())
@@ -44,7 +44,7 @@ class SceneBuildTest(unittest.TestCase):
         self.change(path, lambda d: d["objects"][0].update(visible=False))
         compiler.prepare(self.game, self.out)
         source = (self.out / "scene_data.cpp").read_text()
-        self.assertEqual(source.count(",false}"), 3)
+        self.assertEqual(source.count(",false}"), 2)
         self.change(path, lambda d: d["objects"][0].update(visible=1))
         with self.assertRaisesRegex(ValueError, "invalid object"):
             compiler.prepare(self.game, self.out)
@@ -73,3 +73,104 @@ class SceneBuildTest(unittest.TestCase):
         (self.game / "studio.json").write_text('{"schema":1,"schema":1}')
         with self.assertRaisesRegex(ValueError, "duplicate key"):
             compiler.prepare(self.game, self.out)
+
+    def level(self, *components, **extra):
+        """The level with one more object made of these components."""
+        rows = [dict(id=f"new_{i}", **c) for i, c in enumerate(components)]
+        self.change("scenes/level.scene.json", lambda d: d["objects"].append(
+            dict(id="new", name="New", components=rows, **extra)))
+        compiler.prepare(self.game, self.out)
+        return (self.out / "scene_data.cpp").read_text()
+
+    def fails(self, message, *components, **extra):
+        path = self.game / "scenes/level.scene.json"
+        original = path.read_bytes()
+        try:
+            with self.assertRaisesRegex(ValueError, message):
+                self.level(*components, **extra)
+        finally:
+            path.write_bytes(original)
+
+    def test_tiles(self):
+        tiles = dict(type="Tiles", asset="prize", rows=["-1,0", "0"], solid=[0])
+        source = self.level(dict(type="Position2D", x=8, y=0), tiles)
+        self.assertIn("_map[] = {255,0,0,255};", source)
+        self.assertRegex(source, r"_solid\[\] = \{1,0,")
+        self.assertRegex(source, r'"level",objects_0,routes_0,4,1,-1,\d+,\d+\}')
+        self.setUp()
+        self.fails("does not have", dict(tiles, rows=["0,1"]))
+        self.fails("empty tile layer", dict(tiles, rows=[]))
+        self.fails("invalid tile row", dict(tiles, rows=["0,x"]))
+        self.fails("invalid Tiles", dict(tiles, solid=[255]))
+        self.fails("only one of", tiles, dict(type="Sprite", asset="prize"))
+
+    def test_exit(self):
+        way = dict(type="Exit", target="menu", entry="title", object="hero", button=None)
+        box = dict(type="Box", width=8, height=8, solid=False)
+        self.assertRegex(self.level(box, way), r"const Exit exit_0_3 = \{1,0,0,0\};")
+        self.setUp()
+        self.fails("needs a Box", way)
+        self.fails("unknown entry", box, dict(way, entry="hero"))
+        self.fails("unknown object", box, dict(way, object="nobody"))
+        self.fails("unknown scene", box, dict(way, target="nowhere"))
+        self.fails("invalid Box", dict(box, width=0))
+
+    def test_animation(self):
+        clip = dict(name="still", asset="prize", frames=[0], ms=100, loop=True, when="still", next=None, sound=None)
+        source = self.level(dict(type="Animation", clips=[clip, dict(clip, name="hit", loop=False, when=None, next="still")]))
+        self.assertIn('{"hit",&badge,&badge,clips_0_3_1,1,100,false,When::Never,0,nullptr}', source)
+        self.setUp()
+        self.fails("does not have", dict(type="Animation", clips=[dict(clip, frames=[1])]))
+        self.fails("invalid Animation", dict(type="Animation", clips=[clip, clip]))
+        self.fails("invalid Animation", dict(type="Animation", clips=[dict(clip, next="gone")]))
+        self.fails("expected sample", dict(type="Animation", clips=[dict(clip, sound="prize")]))
+
+    def test_screen(self):
+        text = dict(type="Text", text="x \"{}\"", strings=None, color=7, align="center", object="hero")
+        screen = dict(type="Screen", anchor="bottom")
+        source = self.level(screen, text, dict(type="Button", target="menu", first=True),
+                            dict(type="Box", width=20, height=9, solid=False))
+        self.assertIn('{"x \\"{}\\"",nullptr,0,7,1,0}', source)
+        self.assertIn("20,9,0,8,true}", source)
+        self.assertIn("ARCLET_MARK_BUTTONS(ARC_BTN_DOWN);", source)
+        self.setUp()
+        self.fails("invalid Text", dict(text, align="middle"))
+        self.fails("invalid Screen", dict(type="Screen", anchor="middle"))
+
+    def test_field_assets(self):
+        self.change("studio.json", lambda d: d["runtime"]["scripts"]["scripts/menu.cpp"].update(
+            fields={"picture": "sprite", "beep": "sound", "after": "scene"}))
+        values = {"picture": "prize", "beep": None, "after": "level"}
+        self.change("scenes/menu.scene.json", lambda d: d["objects"][0]["components"][0].update(values=values))
+        compiler.prepare(self.game, self.out)
+        source = (self.out / "scene_data.cpp").read_text()
+        self.assertIn('{"picture",0,Kind::Sprite,&badge,&badge},{"beep",0,Kind::Sound},{"after",0,Kind::Scene,"level"}', source)
+        self.change("scenes/menu.scene.json", lambda d: d["objects"][0]["components"][0]["values"].update(beep="prize"))
+        with self.assertRaisesRegex(ValueError, "expected sample"):
+            compiler.prepare(self.game, self.out)
+
+    def test_prefab_overrides(self):
+        self.change("prefabs/pickup.prefab.json", lambda d: d["objects"][0]["components"].append(
+            dict(id="size", type="Box", width=4, height=4, solid=False)))
+        source = self.level(prefab="pickup", overrides={"size": {"width": 30}})
+        self.assertIn(",30,4,", source)
+        self.assertIn(",4,4,", source)  # the other instance keeps the prefab's value
+        self.setUp()
+        self.fails("override of a component", prefab="pickup", overrides={"gone": {"width": 30}})
+        self.fails("invalid object", overrides={})
+
+    def test_instance(self):
+        # The instance is the first object of the prefab; a link to it reaches that object.
+        self.change("prefabs/pickup.prefab.json", lambda d: d["objects"].extend([
+            dict(id="watch", name="Watch", components=[
+                dict(id="watch_label", type="Text", text="{}", strings=None, color=7, align="left",
+                     object=d["objects"][0]["id"])])]))
+        source = self.level(dict(type="Camera", object="new"), prefab="pickup")
+        self.assertIn('{"{}",nullptr,0,7,0,4}', source)
+        self.assertRegex(source, r'"level",objects_0,routes_0,\d,1,4,0,0\}')
+        self.setUp()
+        self.change("prefabs/pickup.prefab.json", lambda d: d["objects"].append(
+            dict(id="watch", name="Watch", components=[
+                dict(id="watch_label", type="Text", text="{}", strings=None, color=7, align="left", object=None)])))
+        source = self.level(prefab="pickup", overrides={"watch_label": {"object": "hero"}})
+        self.assertIn('{"{}",nullptr,0,7,0,0}', source)
