@@ -666,7 +666,7 @@ def compile_graph(root, studio, out):
     if values:
         source += ["static const arc::scene::Value names[] = {" + ",".join(
             f"{{{text(name)},{number(spec['start'])},{flag(spec['save'])}}}" for name, spec in values.items()) + "};",
-            f"static int32_t numbers[{len(values)}];", f"world.begin(names,numbers,{len(values)});"]
+            f"static int numbers[{len(values)}];", f"world.begin(names,numbers,{len(values)});"]
     if assets.palette:
         source.append(f"sys->gfx->palette(0,{assets.palette[-1]}_count,{assets.palette[-1]});")
     source += [f"ARCLET_MARK_BUTTONS(ARC_BTN_{b.upper()});" for b in sorted(buttons)]

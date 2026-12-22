@@ -271,7 +271,7 @@ static int32_t onDisk = -1;
 static unsigned writes, rang;
 static void life() {
   static const Value names[] = {{"coins",3,true},{"lives",2,false}};
-  static int32_t numbers[2];
+  static int numbers[2];
   static const Behaviour alarm{[](World &, Actor &a){ a.timer = 50; },nullptr,nullptr,nullptr,nullptr,nullptr,[](World &, Actor &a){ ++rang; if (rang<3) a.timer = 50; }};
   static const Life brief{100,false,false,false}, taken{0,false,false,true}, leaves{0,true,true,false};
   static const Count ring[] = {{Event::Touch,0,false,2}}, pay[] = {{Event::Start,1,true,9}};

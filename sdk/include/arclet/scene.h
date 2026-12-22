@@ -325,15 +325,15 @@ struct World {
   uint16_t shaking = 0;
   uint8_t shake_size = 0;
   const Value *names = nullptr;       // the numbers of the game
-  int32_t *numbers = nullptr;
+  int *numbers = nullptr;
   uint16_t named = 0;
   uint32_t kept = 0;                  // the saved numbers, to write only new ones
 
   // ---- Numbers of the game
 
   // A number that all scenes share: world.value("coins") += 1.
-  int32_t &value(const char *name) {
-    static int32_t none;
+  int &value(const char *name) {
+    static int none;
     for (unsigned i=0; i<named; ++i)
       if (!strcmp(names[i].name, name)) return numbers[i];
     return none = 0;
@@ -346,7 +346,7 @@ struct World {
   static constexpr unsigned kSaved = 64;
   struct Saved { uint32_t name; int32_t value; };
   // All numbers at their start; saved ones as they were left.
-  void begin(const Value *list, int32_t *room, unsigned size) {
+  void begin(const Value *list, int *room, unsigned size) {
     names = list; numbers = room; named = size;
     reset();
     Saved saved[kSaved];
