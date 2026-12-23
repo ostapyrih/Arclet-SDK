@@ -13,22 +13,26 @@ struct Box3 {
   int16_t x, y, z;  // its middle, from the place of the object
   bool solid;
 };
+// What the player sees of the 3D. It keeps its distance to the object it follows.
+struct Camera3 {
+  int16_t follow;   // an object, or -1
+  uint16_t smooth;  // ms it takes to come near
+  bool turn;        // it also turns with that object
+  int16_t horizon;
+};
 struct Space {
   Place at;
   const r3d::Model *model;
   const Box3 *box;
   int16_t spin[3];  // yaw, pitch, roll: degrees in a second
   bool shadow;      // the model casts one
+  const Camera3 *camera;
 };
 enum class Shade3 : uint8_t { None, Map, Floor };
 struct Depth {
   const r3d::Model *const *models;       // everything this scene can show
   const r3d::Texture *const *textures;
   uint16_t model_count, texture_count;
-  int16_t camera, follow;  // objects, or -1
-  uint16_t smooth;         // ms the camera takes to come near the object it follows
-  bool turn;               // it also turns with that object
-  int16_t horizon;
   ArcLight3 light;
   Shade3 shade;
   uint8_t strength;
@@ -42,7 +46,7 @@ struct Space3 {
   Place *places;
   int32_t *textures, *meshes;
   r3d::Material *materials;
-  Place eye, start, target;  // the camera now, and it and what it follows at the start
+  Place eye;  // where the view is now
 };
 
 // A turn by whole degrees, as the 3D driver does it: roll, then pitch, then yaw.
@@ -70,12 +74,13 @@ struct Turn3 {
 namespace space3 {
 struct Bounds { int32_t low[3], high[3]; };
 
-inline const Space *of(const Actor &a) { return a.def && a.def->parts ? a.def->parts->space : nullptr; }
+inline const Space *of(const Actor &a) { return a.def && a.parts ? a.parts->space : nullptr; }
+inline bool camera(const Actor &a) { const Space *s = of(a); return a.place && s && s->camera; }
 
 // The Box3D of an object. It stays along the axes; a quarter turn swaps its width and depth.
 inline bool bounds(const Actor &a, Bounds &b) {
   const Space *s = of(a);
-  if (!a.place || !s || !s->box) return false;
+  if (!a.place || !s || !s->box || !a.enabled(Box_)) return false;
   const Box3 &box = *s->box;
   int32_t size[3] = {box.width, box.height, box.depth}, middle[3] = {box.x, box.y, box.z};
   Turn3(a.place->yaw).apply(middle[0], middle[1], middle[2]);
@@ -92,7 +97,7 @@ inline bool overlap(const Bounds &a, const Bounds &b) {
     if (a.high[i] <= b.low[i] || b.high[i] <= a.low[i]) return false;
   return true;
 }
-inline bool meets(const World &, const Actor &a, const Actor &b) {
+inline bool meets(const Actor &a, const Actor &b) {
   Bounds x, y;
   return bounds(a, x) && bounds(b, y) && overlap(x, y);
 }
@@ -109,23 +114,29 @@ inline void enter(World &w, Actor &a) {
   *a.place = s->at;
 }
 
-// Where the camera goes: as far from the object it follows as at the start.
-inline Place aim(const World &w) {
-  const Depth &d = *w.level->depth;
-  const Space3 &s = *w.space;
-  auto alive = [&](int slot) { return slot >= 0 && w.actors[slot].alive() && w.actors[slot].place ? w.actors[slot].place : nullptr; };
-  const Place *own = alive(d.camera), *who = alive(d.follow);
-  if (!who) return d.follow >= 0 || !own ? s.eye : *own;
-  Place to = s.start;
-  int32_t x = to.x - s.target.x, y = to.y - s.target.y, z = to.z - s.target.z;
-  if (d.turn) {
-    const int by = who->yaw - s.target.yaw;
+inline const Camera3 *active(const World &w) {
+  return w.deep && w.camera >= 0 && w.actors[w.camera].def ? of(w.actors[w.camera])->camera : nullptr;
+}
+// Where the camera goes: as far from the object it follows as the author put it.
+inline Place goal(const World &w) {
+  const Camera3 *c = active(w);
+  if (!c) return w.space->eye;
+  const Actor &own = w.actors[w.camera];
+  if (c->follow < 0) return own.alive() ? *own.place : w.space->eye;
+  const Actor &who = w.actors[c->follow];
+  if (!who.def || who.removed || !who.place) return w.space->eye;
+  Place to = own.def->parts->space->at;
+  const Place &first = who.def->parts->space->at;
+  int32_t x = to.x - first.x, y = to.y - first.y, z = to.z - first.z;
+  if (c->turn) {
+    const int by = who.place->yaw - first.yaw;
     Turn3(by).apply(x, y, z);
     to.yaw = round(to.yaw + by);
   }
-  to.x = who->x + x; to.y = who->y + y; to.z = who->z + z;
+  to.x = who.place->x + x; to.y = who.place->y + y; to.z = who.place->z + z;
   return to;
 }
+inline void aim(World &w) { w.space->eye = goal(w); }
 
 inline void unload(World &w) {
   Space3 *s = w.space;
@@ -161,10 +172,6 @@ inline bool load(World &w) {
     return false;
   }
   for (unsigned i=0; i<w.capacity; ++i) if (w.actors[i].def) enter(w, w.actors[i]);
-  const Place *eye = d.camera >= 0 ? w.actors[d.camera].place : nullptr;
-  const Place *who = d.follow >= 0 ? w.actors[d.follow].place : nullptr;
-  if (eye) s->eye = s->start = *eye;
-  if (who) s->target = *who;
   if (!r3d::available()) return true;
   for (unsigned i=0; i<d.texture_count; ++i)
     if ((s->textures[i] = r3d::texture(*d.textures[i])) < 0) { sys().core->log("scene: too many textures"); return false; }
@@ -185,7 +192,7 @@ inline void step(World &w) {
   for (unsigned i=0; i<w.capacity; ++i) {
     Actor &a = w.actors[i];
     const Space *s = of(a);
-    if (!a.alive() || !a.place || !s) continue;
+    if (!w.runs(a) || !a.place || !s || !a.enabled(Spin_)) continue;
     int16_t *angle[3] = {&a.place->yaw, &a.place->pitch, &a.place->roll};
     for (int k=0; k<3; ++k) {
       if (!s->spin[k]) continue;
@@ -196,17 +203,19 @@ inline void step(World &w) {
   }
   for (unsigned i=0; i<w.capacity; ++i) {
     Actor &a = w.actors[i];
-    if (!a.alive() || !a.place) continue;
+    if (!w.runs(a) || !a.place) continue;
     for (unsigned j=i+1; j<w.capacity && a.alive(); ++j) {
       Actor &b = w.actors[j];
-      if (!b.alive() || !b.place || !meets(w, a, b)) continue;
+      if (!b.alive() || !b.place || !meets(a, b)) continue;
       w.meet(a, b);
-      if (a.alive() && b.alive()) w.meet(b, a);
+      if (b.alive()) w.meet(b, a);
     }
   }
-  const Place to = aim(w);
+  const Camera3 *c = active(w);
+  if (!c) return;
+  const Place to = goal(w);
   Place &eye = w.space->eye;
-  const int smooth = w.level->depth->smooth;
+  const int smooth = c->smooth;
   if (!smooth || !ms) { eye = to; return; }
   auto glide = [&](int32_t &from, int32_t end) {
     const int32_t way = end - from, part = way * ms / (smooth + ms);
@@ -222,6 +231,7 @@ inline void step(World &w) {
 
 inline void draw(World &w) {
   if (!r3d::available()) return;
+  const Camera3 *c = active(w);
   const Depth &d = *w.level->depth;
   Space3 &s = *w.space;
   r3d::View view;
@@ -232,14 +242,14 @@ inline void draw(World &w) {
   }
   view.light = d.light;
   view.clear = d.clear;
-  view.horizon = d.horizon;
+  view.horizon = c ? c->horizon : int16_t(60);
   view.flags = ARC_VIEW3_SEE_THROUGH;
   if (!r3d::begin(view)) return;
   for (unsigned i=0; i<w.capacity; ++i) {
     Actor &a = w.actors[i];
     const Space *space = of(a);
     if (!a.alive() || !a.visible || !a.place || !space) continue;
-    for (unsigned j=0; space->model && j<d.model_count; ++j) {
+    for (unsigned j=0; space->model && a.enabled(Look_) && j<d.model_count; ++j) {
       if (d.models[j] != space->model) continue;
       r3d::Draw one;
       one.pose = pose(*a.place);
@@ -248,11 +258,11 @@ inline void draw(World &w) {
       r3d::draw(s.meshes[j], one);
       break;
     }
-    if (a.def->script && a.def->script->draw) a.def->script->draw(w, a);  // may draw more in 3D
+    w.run(a, &Behaviour::draw);  // may draw more in 3D
   }
   if (d.shade != Shade3::None) {
     // Around what the camera follows, or in front of it.
-    const Actor *who = d.follow >= 0 && w.actors[d.follow].place ? w.actors + d.follow : nullptr;
+    const Actor *who = c && c->follow >= 0 && w.actors[c->follow].place ? w.actors + c->follow : nullptr;
     int32_t x = 0, y = 0, z = 128;
     Turn3(s.eye.yaw, s.eye.pitch).apply(x, y, z);
     x = who ? who->place->x : s.eye.x + x; y = who ? who->place->y : s.eye.y + y; z = who ? who->place->z : s.eye.z + z;
@@ -267,7 +277,7 @@ inline void draw(World &w) {
   }
   r3d::end();
 }
-inline constexpr Engine3 engine{load, unload, enter, step, draw, meets};
+inline constexpr Engine3 engine{load, unload, enter, step, draw, camera, aim};
 }  // namespace space3
 
 // ---- For scripts
@@ -354,7 +364,7 @@ inline int distance3(const Actor &a, const Actor &b) {
 }
 // The object whose model is at a point of the last picture, or null.
 inline Actor *under(World &w, int x, int y) {
-  const uint32_t tag = w.space && r3d::available() ? r3d::pick(x, y) : 0;
+  const uint32_t tag = w.space && w.deep && r3d::available() ? r3d::pick(x, y) : 0;
   return tag && tag <= w.capacity && w.actors[tag - 1].alive() ? w.actors + tag - 1 : nullptr;
 }
 }  // namespace arc::scene

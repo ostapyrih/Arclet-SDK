@@ -16,7 +16,7 @@ void update(World &w, Actor &a) {
   int x = a.x + dx * a.integer("speed");
   if (x >= 0 && x <= 120) a.x = x;
 }
-void contact(World &w, Actor &a, Actor &other) {
+void touch(World &w, Actor &a, Actor &other) {
   if (&other != w.reference(a, "target")) return;
   w.remove(other);
   if (w.spawn("goal", 108, 48)) {
@@ -30,4 +30,4 @@ void drawPlayer(World &, Actor &a) {
 }
 void leave(World &, Actor &) { arc::sys().core->log("LEVEL exit"); }
 }
-const arc::scene::Behaviour game_scripts::Player = {enter, update, contact, drawPlayer, leave};
+const arc::scene::Behaviour game_scripts::Player = {enter, update, touch, nullptr, nullptr, drawPlayer, leave};

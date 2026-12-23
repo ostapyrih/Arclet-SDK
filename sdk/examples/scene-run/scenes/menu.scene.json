@@ -2,8 +2,7 @@
   "schema": 1, "id": "menu", "name": "Menu",
   "objects": [
     {"id": "title", "name": "Title", "components": [
-      {"id": "menu_code", "type": "Script", "source": "scripts/menu.cpp"},
-      {"id": "enter", "type": "Transition", "button": "a", "target": "level"}
+      {"id": "menu_code", "type": "Script", "source": "scripts/menu.cpp", "values": {"play": "level"}}
     ]}
   ]
 }

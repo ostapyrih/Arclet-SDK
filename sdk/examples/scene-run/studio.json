@@ -10,7 +10,7 @@
         "type": "Player",
         "fields": {"speed": "int", "enabled": "bool", "target": "object"}
       },
-      "scripts/menu.cpp": {"type": "Menu", "fields": {}}
+      "scripts/menu.cpp": {"type": "Menu", "fields": {"play": "scene"}}
     }
   }
 }

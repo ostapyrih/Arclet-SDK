@@ -12,6 +12,7 @@ static int allocs, meshes, textures, begun, ended, drawn, met;
 static ArcView3 view;
 static ArcDraw3 last;
 static uint32_t shadows;
+static int filled;
 
 static void touch(World &, Actor &, Actor &) { ++met; }
 
@@ -26,6 +27,7 @@ int main() {
   api.gfx.clear = [](uint32_t) {};
   api.gfx.camera = [](int, int) {};
   api.gfx.end_frame = [] {};
+  api.gfx.fill_rect = [](int, int, int, int, uint32_t) { ++filled; };
   static ArcR3dApi r3d{};
   api.sys.r3d = &r3d;
   r3d.texture = [](const ArcTexture3 *) -> int32_t { return ++textures; };
@@ -45,21 +47,30 @@ int main() {
   static const arc::r3d::Model model{corners, faces, materials, paints, 3, 1, 1};
 
   const Box3 body{10, 20, 10, 0, 10, 0, false}, ground{200, 10, 200, 0, -5, 0, true}, wall{10, 40, 30, 0, 20, 0, true};
+  const Camera3 eyes{0, 0, true, 60}, still{-1, 0, false, 50};
   const Space hero_at{{0, 30, 0, 0, 0, 0, {}}, &model, &body, {0, 0, 0}, true};
   const Space ground_at{{0, 0, 0, 0, 0, 0, {}}, nullptr, &ground, {0, 0, 0}, true};
   const Space wall_at{{40, 0, 0, 0, 0, 0, {}}, &model, &wall, {90, 0, 0}, false};
-  const Space eye_at{{0, 50, -100, 0, -20, 0, {}}, nullptr, nullptr, {0, 0, 0}, true};
-  Parts hero, floor, side, eye;
+  const Space eye_at{{0, 50, -100, 0, -20, 0, {}}, nullptr, nullptr, {0, 0, 0}, true, &eyes};
+  const Space top_at{{0, 200, 0, 0, -90, 0, {}}, nullptr, nullptr, {0, 0, 0}, true, &still};
+  const Camera flat{-1, 0, 0, 0};
+  const Shape block{Form::Rect, true, 3, 3, 9, 9};
+  Parts hero, floor, side, eye, top, plain, words;
+  top.space = &top_at; plain.camera = &flat; plain.shape = &block; words.shape = &block;
   hero.space = &hero_at; floor.space = &ground_at; side.space = &wall_at; eye.space = &eye_at;
-  const Behaviour feels{nullptr, nullptr, touch};
-  const Definition things[] = {{"hero", &feels, nullptr, nullptr, nullptr, &hero, 0, 0, 0, 0, 0, 0, true},
-                               {"ground", nullptr, nullptr, nullptr, nullptr, &floor, 0, 0, 0, 0, 0, 0, true},
-                               {"wall", nullptr, nullptr, nullptr, nullptr, &side, 0, 0, 0, 0, 0, 0, true},
-                               {"eye", nullptr, nullptr, nullptr, nullptr, &eye, 0, 0, 0, 0, 0, 0, true}};
+  const Behaviour feels{nullptr, nullptr, nullptr, touch};
+  const Script feels_s[] = {{&feels, nullptr, 0}};
+  const Definition things[] = {{"hero",feels_s,nullptr, nullptr, &hero, 0, 0, 0, 0,1, 0, true},
+                               {"ground",nullptr,nullptr, nullptr, &floor, 0, 0, 0, 0, 0, 0, true},
+                               {"wall",nullptr,nullptr, nullptr, &side, 0, 0, 0, 0, 0, 0, true},
+                               {"eye",nullptr,nullptr, nullptr, &eye,0,0,0,0,0,0,true},
+                               {"top",nullptr,nullptr,nullptr,&top,0,0,0,0,0,0,true},
+                               {"plain",nullptr,nullptr,nullptr,&plain,20,30,0,0,0,0,true},
+                               {"words",nullptr,nullptr,nullptr,&words,0,0,0,0,0,1,true}};
   static const arc::r3d::Model *const models[] = {&model};
   static const arc::r3d::Texture *const maps[] = {&paint};
-  Depth depth{models, maps, 1, 1, 3, 0, 0, true, 60, {{0, 1, 0}, 200, 50}, Shade3::Map, 100, 0, 5};
-  Level level{"space", things, nullptr, 4, 0, -1, 0, 0};
+  Depth depth{models, maps, 1, 1, {{0, 1, 0}, 200, 50}, Shade3::Map, 100, 0, 5};
+  Level level{"space", things, 7, 3, 0, 0};
   level.depth = &depth;
   World w{&level, 1, 1};
   w.engine3 = &space3::engine;
@@ -104,6 +115,25 @@ int main() {
   a.visible = false;
   w.frame(33, 0, false);
   assert(met == 1 && drawn == 3);
+  // Through the flat camera the driver has nothing to do, and the flat world is there.
+  filled = 0;
+  w.frame(33, 0, false);
+  assert(filled == 1 && w.deep);  // only what is on the screen
+  const int before = begun, turned = w.actors[2].place->yaw;
+  assert(w.look(w.actors[5]) && !w.deep);
+  filled = 0;
+  w.frame(33, 0, false);
+  assert(begun == before && filled == 2 && w.camera_x == 20 - 80 && w.actors[2].place->yaw != turned);
+  w.awake3d = false;
+  const int stopped = w.actors[2].place->yaw;
+  w.frame(33, 0, false);
+  assert(w.actors[2].place->yaw == stopped);
+  assert(w.look(w.actors[4]) && w.deep);
+  w.frame(33, 0, false);
+  assert(begun == before + 1 && view.camera.position.y == 200 && view.horizon == 50);
+  Space *own = a.get<Space>();
+  assert(own && own != &hero_at);
+  own->spin[0] = 10;
   w.unload();
   assert(!allocs && !meshes && !textures);
 }

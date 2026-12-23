@@ -24,7 +24,7 @@ static void contact(World &w, Actor &a, Actor &b) {
   assert(w.spawn("goal", 18, 30));
   assert(!w.spawn("goal", 40, 0));
 }
-static void leave(World &, Actor &) { ++destroys; }
+static void ended(World &, Actor &) { ++destroys; }
 
 static int32_t tilesDrawn, cameraX, cameraY, frameDrawn;
 static uint32_t flipDrawn;
@@ -37,13 +37,14 @@ static uint32_t channel;
 static void sounds() {
   static const ArcSample hum{}, step{};
   static const ArcSong tune{}, other{};
-  const Cue cues[] = {{Event::Start,&hum,nullptr,9,-40,true,false},{Event::Start,nullptr,&tune,7,0,false,false}};
-  const Cue quiet[] = {{Event::Start,nullptr,&tune,3,0,false,false},{Event::Start,&hum,nullptr,0,0,false,true}};
+  const Act cues[] = {{Do::Sound,Who::Self,-1,9,-40,1,&hum},{Do::Music,Who::Self,-1,7,0,0,&tune}};
+  const Act quiet[] = {{Do::Music,Who::Self,-1,3,0,0,&tune},{Do::StopSound,Who::Self,-1,0,0,0,&hum}};
+  const Event first{On::Start,2,Test::Least,-1,0,50,0,nullptr,cues}, second{On::Start,2,Test::Least,-1,0,50,0,nullptr,quiet};
   Parts loud, next;
-  loud.cues = cues; next.cues = quiet; loud.cue_count = next.cue_count = 2;
-  const Definition one[] = {{"a",nullptr,nullptr,nullptr,nullptr,&loud,0,0,0,0,0,0,true}};
-  const Definition two[] = {{"b",nullptr,nullptr,nullptr,nullptr,&next,0,0,0,0,0,0,true}};
-  const Level levels[] = {{"one",one,nullptr,1,0,-1,0,0},{"two",two,nullptr,1,0,-1,0,0}};
+  loud.events = &first; next.events = &second; loud.event_count = next.event_count = 1;
+  const Definition one[] = {{"a",nullptr,nullptr,nullptr,&loud,0,0,0,0,0,0,true}};
+  const Definition two[] = {{"b",nullptr,nullptr,nullptr,&next,0,0,0,0,0,0,true}};
+  const Level levels[] = {{"one",one,1,-1,0,0},{"two",two,1,-1,0,0}};
   World w{levels,2,0};
   assert(w.load(0,0) && heard!=&hum && heard->loop==1 && panned==-40);
   const uint32_t kept = channel;
@@ -69,16 +70,16 @@ static void graphics() {
   static const ArcSprite art{8,8,4,0,3,nullptr};
   const Layer behind{-1,50,0,true,false}, above{2,100,100,false,false};
   const Shape block{Form::Rect,true,9,5,6,4};
-  const Burst dust[] = {{Emit::Script,5,2,9,400,60,90,60,100}, {Emit::Always,30,1,8,100,10,0,360,0}};
+  const Burst dust[] = {{false,5,2,9,400,60,90,60,100}, {true,30,1,8,100,10,0,360,0}};
   Parts back, front, spray;
   const auto saved = api.gfx;
   back.layer = &behind; front.layer = &above; front.shape = &block;
   spray.bursts = dust; spray.burst_count = 2;
   // Listed first but drawn last.
-  const Definition one[] = {{"front",nullptr,nullptr,nullptr,nullptr,&front,4,4,0,0,0,0,true},
-                            {"back",nullptr,nullptr,&art,&art,&back,0,0,0,0,0,0,true,2,true},
-                            {"spray",nullptr,nullptr,nullptr,nullptr,&spray,60,30,0,0,0,0,true}};
-  const Level levels[] = {{"one",one,nullptr,3,0,-1,0,0,9,12,true,300,1,false}, {"two",one,nullptr,1,0,-1,0,0}};
+  const Definition one[] = {{"front",nullptr,nullptr,nullptr,&front,4,4,0,0,0,0,true},
+                            {"back",nullptr,&art,&art,&back,0,0,0,0,0,0,true,0,2,true},
+                            {"spray",nullptr,nullptr,nullptr,&spray,60,30,0,0,0,0,true}};
+  const Level levels[] = {{"one",one,3,-1,0,0,9,12,true,300,1,false}, {"two",one,1,-1,0,0}};
   World w{levels,2,0};
   api.gfx.clear = [](uint32_t c){ cleared = int(c); };
   api.gfx.draw = [](int32_t,uint32_t frame,int x,int,uint32_t flags){ frameDrawn = frame; flipDrawn = flags; if (drawings < 8) drawn[drawings] = x - cameraX; ++drawings; lastColor = -1; };
@@ -96,7 +97,11 @@ static void graphics() {
   dots = 0;
   w.frame(100,0,true);
   assert(dots>=5);
+  w.actors[2].enable(Particles_, false);
+  w.actors[0].enable(Look_, false);
+  lastColor = -2;
   w.frame(100,0,true);
+  assert(lastColor==-1);                                   // the front one is off
   strips = 0;
   w.frame(400,0,true);
   assert(!strips);
@@ -113,21 +118,24 @@ static void graphics() {
 }
 
 static void tiles() {
-  static const Behaviour hero{};
+  static const Behaviour hero{[](World &w, Actor &a){ w.arrive(a); }};
+  static const Script hero_s[] = {{&hero,nullptr,0}};
   static const uint8_t map[] = {255,255,255,255, 255,255,1,255, 0,0,0,0}, solid[32] = {3};
   static const Tiles ground{&sprite,&sprite,{4,3,8,8,map},solid};
-  static const Exit door{1,ARC_BTN_UP,0,0};
-  Parts layer, wall, way, entry;
-  layer.tiles = &ground; wall.solid = true; way.exit = &door; entry.arrives = 1;
+  static const Camera eye{0,0,0,0}, eye2{1,0,0,0};
+  static const Spot far{"two","door"};
+  Parts layer, wall, look, look2;
+  layer.tiles = &ground; wall.solid = true; look.camera = &eye; look2.camera = &eye2;
   const Definition one[] = {
-    {"hero",&hero,nullptr,nullptr,nullptr,nullptr,0,8,8,8,0,0,true},
-    {"ground",nullptr,nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
-    {"crate",nullptr,nullptr,nullptr,nullptr,&wall,24,8,8,8,0,0,true},
-    {"door",nullptr,nullptr,nullptr,nullptr,&way,0,0,8,16,0,0,true}};
+    {"hero",hero_s,nullptr,nullptr,nullptr,0,8,8,8,1,0,true},
+    {"ground",nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
+    {"crate",nullptr,nullptr,nullptr,&wall,24,8,8,8,0,0,true},
+    {"eye",nullptr,nullptr,nullptr,&look,0,0,0,0,0,0,true}};
   const Definition two[] = {
-    {"entry",nullptr,nullptr,nullptr,nullptr,&entry,50,60,0,0,0,0,true},
-    {"hero",&hero,nullptr,nullptr,nullptr,nullptr,0,0,8,8,0,0,true}};
-  const Level levels[] = {{"one",one,nullptr,4,0,0,32,24},{"two",two,nullptr,2,0,1,400,300}};
+    {"door",nullptr,nullptr,nullptr,nullptr,50,60,12,16,0,0,true},
+    {"hero",hero_s,nullptr,nullptr,nullptr,0,0,8,8,1,0,true},
+    {"eye",nullptr,nullptr,nullptr,&look2,0,0,0,0,0,0,true}};
+  const Level levels[] = {{"one",one,4,3,32,24},{"two",two,3,2,400,300}};
   World w{levels,2,1};
   assert(w.load(0,0));
   Actor &a = w.actors[0];
@@ -143,13 +151,13 @@ static void tiles() {
   a.x = 0;
   w.frame(33,0,false);
   assert(w.pending<0 && tilesDrawn==1 && w.camera_x==(32-128)/2 && w.camera_y==24-64);
-  a.state = 5;
-  w.frame(33,ARC_BTN_UP,false);
-  assert(w.pending==1 && w.nextEntry==0 && w.nextCarry==5);
-  assert(w.load(w.pending,w.nextCarry,w.nextEntry));
-  assert(w.actors[1].x==50 && w.actors[1].y==60 && w.actors[1].state==5);
-  assert(w.camera_x==0 && w.camera_y==32);
-  w.actors[1].x = 390; w.look();
+  assert(!w.go(static_cast<const Spot *>(nullptr)) && w.go(&far,5));
+  assert(w.pending==1 && w.nextCarry==5);
+  assert(w.load(w.pending,w.nextCarry,w.nextArrival) && w.carry==5);
+  assert(w.actors[1].x==52 && w.actors[1].y==68);   // its feet in the middle of the door
+  assert(w.camera_x==0 && w.camera_y==40);
+  assert(w.restart() && w.load(w.pending,w.nextCarry,w.nextArrival) && w.actors[1].x==52);
+  w.actors[1].x = 390; w.follow();
   assert(w.camera_x==400-128);
   w.unload();
 }
@@ -161,8 +169,8 @@ static void animation() {
                                {"run",&sprite,&sprite,run,2,100,true,When::Moving,-1,&step},
                                {"hit",&sprite,&sprite,hit,2,50,false,When::Never,0,nullptr}};
   Parts p; p.clips = clips; p.clip_count = 3;
-  const Definition defs[] = {{"hero",nullptr,nullptr,nullptr,nullptr,&p,0,0,0,0,0,0,true}};
-  const Level levels[] = {{"one",defs,nullptr,1,0,-1,0,0}};
+  const Definition defs[] = {{"hero",nullptr,nullptr,nullptr,&p,0,0,0,0,0,0,true}};
+  const Level levels[] = {{"one",defs,1,-1,0,0}};
   World w{levels,1,0};
   assert(w.load(0,0));
   Actor &a = w.actors[0];
@@ -182,16 +190,17 @@ static void animation() {
 
 static void screens() {
   static int presses;
-  static const Behaviour menu{nullptr,nullptr,nullptr,nullptr,nullptr,[](World &, Actor &){ ++presses; }};
-  static const Label score{"Score {}!",nullptr,0,7,ARC_ALIGN_CENTER,0}, word{"Go",nullptr,0,7,ARC_ALIGN_LEFT,-1};
+  static const Behaviour menu{nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,[](World &, Actor &){ ++presses; }};
+  static const Script menu_s[] = {{&menu,nullptr,0}};
+  static const Text score{"Score {}!",nullptr,0,7,ARC_ALIGN_CENTER,0}, word{"Go",nullptr,0,7,ARC_ALIGN_LEFT,-1};
   static const Button first{-1,true}, second{0,false};
   Parts a, b, c;
-  a.label = &score; b.label = c.label = &word; b.button = &second; c.button = &first;
+  a.text = &score; b.text = c.text = &word; b.button = &second; c.button = &first;
   const Definition defs[] = {
-    {"score",nullptr,nullptr,nullptr,nullptr,&a,0,2,0,0,0,OnScreen+1,true},
-    {"lower",&menu,nullptr,nullptr,nullptr,&b,0,20,40,12,0,OnScreen+4,true},
-    {"upper",&menu,nullptr,nullptr,nullptr,&c,0,0,40,12,0,OnScreen+4,true}};
-  const Level levels[] = {{"menu",defs,nullptr,3,0,-1,0,0}};
+    {"score",nullptr,nullptr,nullptr,&a,0,2,0,0,0,OnScreen+1,true},
+    {"lower",menu_s,nullptr,nullptr,&b,0,20,40,12,1,OnScreen+4,true},
+    {"upper",menu_s,nullptr,nullptr,&c,0,0,40,12,1,OnScreen+4,true}};
+  const Level levels[] = {{"menu",defs,3,-1,0,0}};
   World w{levels,1,0};
   assert(w.load(0,0));
   assert(w.actors[0].x==64 && w.actors[0].y==2 && w.actors[1].y==52);
@@ -205,11 +214,15 @@ static void screens() {
   w.frame(33,ARC_BTN_UP,false); assert(w.focus==2);
   w.frame(33,ARC_BTN_DOWN,false); assert(w.focus==1);
   w.frame(33,ARC_BTN_A,false); assert(presses==2 && w.pending==0);
+  assert(w.setText(w.actors[0],"Lost") && w.setText(w.actors[0],"Won {}"));
+  w.actors[1].enable(Text_|Button_, false); w.actors[2].enable(Text_, false);
+  w.frame(33,0,false); assert(!strcmp(written,"Won -120") && !strcmp(score.text,"Score {}!") && w.focus==2);
   w.unload();
 }
 
 static void movement() {
   static const Behaviour hero{};
+  static const Script hero_s[] = {{&hero,nullptr,0}};
   // Row 1 stops only from above, row 3 is the ground with a hole at its end.
   static const uint8_t map[] = {255,255,255,255,255,255, 255,1,255,255,255,255, 255,255,255,255,255,255, 0,0,0,0,0,255};
   static const uint8_t solid[32] = {1}, through[32] = {2};
@@ -221,15 +234,15 @@ static void movement() {
   platform.path = &lift; platform.solid = true;
   sled.path = &once; sled.through = true;
   const Definition defs[] = {
-    {"ground",nullptr,nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
-    {"walker",nullptr,nullptr,nullptr,nullptr,&walker,20,16,8,8,0,0,true},
-    {"ball",nullptr,nullptr,nullptr,nullptr,&bouncer,8,0,4,4,0,0,true}};
+    {"ground",nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
+    {"walker",nullptr,nullptr,nullptr,&walker,20,16,8,8,0,0,true},
+    {"ball",nullptr,nullptr,nullptr,&bouncer,8,0,4,4,0,0,true}};
   const Definition lifts[] = {
-    {"lift",nullptr,nullptr,nullptr,nullptr,&platform,0,40,16,4,0,0,true},
-    {"rider",&hero,nullptr,nullptr,nullptr,nullptr,4,32,8,8,0,0,true},
-    {"sled",nullptr,nullptr,nullptr,nullptr,&sled,100,40,16,4,0,0,true},
-    {"other",&hero,nullptr,nullptr,nullptr,nullptr,104,32,8,8,0,0,true}};
-  const Level levels[] = {{"one",defs,nullptr,3,0,-1,48,32},{"two",lifts,nullptr,4,0,-1,0,0}};
+    {"lift",nullptr,nullptr,nullptr,&platform,0,40,16,4,0,0,true},
+    {"rider",hero_s,nullptr,nullptr,nullptr,4,32,8,8,1,0,true},
+    {"sled",nullptr,nullptr,nullptr,&sled,100,40,16,4,0,0,true},
+    {"other",hero_s,nullptr,nullptr,nullptr,104,32,8,8,1,0,true}};
+  const Level levels[] = {{"one",defs,3,-1,48,32},{"two",lifts,4,-1,0,0}};
   World w{levels,2,0};
   assert(w.load(0,0));
   Actor &a = w.actors[1], &b = w.actors[2];
@@ -268,35 +281,48 @@ static void movement() {
 
 static uint8_t disk[512];
 static int32_t onDisk = -1;
-static unsigned writes, rang;
-static void life() {
+static unsigned writes, rang, heardBegin, heardStay, heardEnd;
+static char called[32];
+static void events() {
   static const Value names[] = {{"coins",3,true},{"lives",2,false}};
   static int numbers[2];
-  static const Behaviour alarm{[](World &, Actor &a){ a.timer = 50; },nullptr,nullptr,nullptr,nullptr,nullptr,[](World &, Actor &a){ ++rang; if (rang<3) a.timer = 50; }};
-  static const Life brief{100,false,false,false}, taken{0,false,false,true}, leaves{0,true,true,false};
-  static const Count ring[] = {{Event::Touch,0,false,2}}, pay[] = {{Event::Start,1,true,9}};
-  static const Condition rich[] = {{0,Test::Least,5}}, poor[] = {{0,Test::Less,5}};
-  static const Label label{"{coins}/{lives} {x}",nullptr,0,7,0,-1};
+  static const Behaviour alarm{[](World &, Actor &a){ a.timer = 50; },nullptr,
+    [](World &, Actor &, Actor &){ ++heardBegin; }, [](World &, Actor &, Actor &){ ++heardStay; }, [](World &, Actor &, Actor &){ ++heardEnd; },
+    nullptr,nullptr,nullptr,[](World &, Actor &a){ ++rang; if (rang<3) a.timer = 50; },
+    [](World &, Actor &, const char *name){ strcpy(called, name); }};
+  static const Behaviour idle{};
+  static const Field speed[] = {{"speed",5,Kind::Int},{"on",1,Kind::Bool}}, fast[] = {{"speed",9,Kind::Int}};
+  static const Script player_s[] = {{&idle,speed,2},{&alarm,fast,1}};
   static const Body flies{500,0,0,0,0,false,false,true};
-  Parts coin, player, gate, hint, bullet, gun, foe;
-  bullet.body = &flies; bullet.life = &leaves;
-  const Definition shot{"shot",nullptr,nullptr,nullptr,nullptr,&bullet,0,0,4,4,0,0,true};
-  const Spawner guns[] = {{Birth::Every,&shot,100,10,2}};
-  coin.life = &taken; coin.touches = "hero"; coin.counts = ring; coin.count_count = 1;
-  player.tag = "hero"; foe.tag = "foe";
-  gate.conditions = rich; hint.conditions = poor; gate.condition_count = hint.condition_count = 1;
-  gate.solid = true; gate.counts = pay; gate.count_count = 1; hint.label = &label;
-  gun.spawners = guns; gun.spawner_count = 1;
-  Parts passing; passing.life = &brief;
+  static const Text label{"{coins}/{lives} {x}",nullptr,0,7,0,-1};
+  const Act taken[] = {{Do::Add,Who::Self,-1,2,0,0,nullptr},{Do::Remove,Who::Self,-1,0,0,0,nullptr},{Do::Call,Who::Other,-1,0,0,0,"got"}};
+  const Act open[] = {{Do::Disable,Who::Object,3,Box_|Look_,0,0,nullptr},{Do::Hide,Who::Self,-1,0,0,0,nullptr},{Do::Set,Who::Self,-1,9,1,0,nullptr}};
+  const Act gone[] = {{Do::Remove,Who::Self,-1,0,0,0,nullptr}};
+  const Act wake[] = {{Do::Wake,Who::Object,6,0,0,0,nullptr}}, sleep[] = {{Do::Sleep,Who::Object,6,0,0,0,nullptr}};
+  const Event ring{On::Touch,3,Test::Least,-1,0,50,0,"hero",taken}, rich{On::Number,3,Test::Least,0,5,50,0,nullptr,open};
+  const Event brief{On::After,1,Test::Least,-1,0,100,0,nullptr,gone};
+  const Event keys[] = {{On::Button,1,Test::Least,-1,0,50,ARC_BTN_B,nullptr,sleep},{On::Button,1,Test::Least,1,9,50,ARC_BTN_A,nullptr,wake}};
+  const Event leaves[] = {{On::Outside,1,Test::Least,-1,0,50,0,nullptr,gone},{On::Wall,1,Test::Least,-1,0,50,0,nullptr,gone}};
+  Parts coin, player, gate, hint, bullet, gun, foe, passing, control;
+  bullet.body = &flies; bullet.events = leaves; bullet.event_count = 2;
+  const Definition shot{"shot",nullptr,nullptr,nullptr,&bullet,0,0,4,4,0,0,true};
+  const Act shoot[] = {{Do::Spawn,Who::Self,-1,0,10,2,&shot}};
+  const Event guns{On::Every,1,Test::Least,-1,0,100,0,nullptr,shoot};
+  coin.events = &ring; coin.event_count = 1; player.tag = "hero"; foe.tag = "foe"; gate.solid = true;
+  hint.events = &rich; hint.event_count = 1; hint.text = &label;
+  passing.events = &brief; passing.event_count = 1; gun.events = &guns; gun.event_count = 1;
+  control.events = keys; control.event_count = 2;
   const Definition defs[] = {
-    {"player",&alarm,nullptr,nullptr,nullptr,&player,0,0,8,8,0,0,true},
-    {"coin",nullptr,nullptr,nullptr,nullptr,&coin,20,0,8,8,0,0,true},
-    {"foe",nullptr,nullptr,nullptr,nullptr,&foe,22,0,8,8,0,0,true},
-    {"gate",nullptr,nullptr,nullptr,nullptr,&gate,40,0,8,8,0,0,true},
-    {"hint",nullptr,nullptr,nullptr,nullptr,&hint,0,40,0,0,0,0,true},
-    {"passing",nullptr,nullptr,nullptr,nullptr,&passing,0,50,0,0,0,0,true}};
-  const Definition arms[] = {{"gun",nullptr,nullptr,nullptr,nullptr,&gun,60,10,8,8,0,0,true,0,true}};
-  const Level levels[] = {{"one",defs,nullptr,6,0,-1,0,0},{"two",arms,nullptr,1,0,-1,0,0}};
+    {"player",player_s,nullptr,nullptr,&player,0,0,8,8,2,0,true},
+    {"coin",nullptr,nullptr,nullptr,&coin,20,0,8,8,0,0,true},
+    {"foe",nullptr,nullptr,nullptr,&foe,22,0,8,8,0,0,true},
+    {"gate",nullptr,nullptr,nullptr,&gate,40,0,8,8,0,0,true},
+    {"hint",nullptr,nullptr,nullptr,&hint,0,40,0,0,0,0,true},
+    {"passing",nullptr,nullptr,nullptr,&passing,0,50,0,0,0,0,true},
+    {"thing",nullptr,nullptr,nullptr,nullptr,300,0,8,8,0,0,true},
+    {"control",nullptr,nullptr,nullptr,&control,0,0,0,0,0,0,true}};
+  const Definition arms[] = {{"gun",nullptr,nullptr,nullptr,&gun,60,10,8,8,0,0,true,0,0,true}};
+  const Level levels[] = {{"one",defs,8,-1,0,0},{"two",arms,1,-1,0,0}};
   api.saves.read = [](const char *name, uint32_t, void *to, uint32_t size) -> int32_t {
     assert(!strcmp(name,"values"));
     if (onDisk > 0) memcpy(to, disk, unsigned(onDisk) < size ? onDisk : size);
@@ -308,23 +334,46 @@ static void life() {
   World w{levels,2,4};
   w.begin(names, numbers, 2);
   assert(w.load(0,0) && w.value("coins")==3 && w.value("none")==0 && !writes);
-  Actor &hero = w.actors[0], &coins = w.actors[1], &door = w.actors[3];
-  assert(!door.alive() && !door.created && w.actors[4].alive() && !w.blocked(hero, 38, 0));
+  Actor &hero = w.actors[0], &coins = w.actors[1], &door = w.actors[3], &thing = w.actors[6];
+  assert(w.blocked(hero, 38, 0) && w.next("foe")==w.actors+2 && !w.next("foe",w.actors+2));
   w.frame(60,0,false);
-  assert(coins.alive() && rang==1 && !strcmp(written,"3/2 {x}"));  // the foe does not count
-  hero.x = 14;
+  assert(coins.alive() && rang==1 && !strcmp(written,"3/2 {x}"));  // the foe is not a hero
+  hero.x = 13;
   w.frame(60,0,false);
-  assert(!coins.def && w.value("coins")==5 && !w.actors[5].alive());
+  assert(!coins.def && w.value("coins")==5 && !strcmp(called,"got") && !w.actors[5].alive());
+  assert(heardBegin==1 && heardStay==1);               // both hear of it, though the coin is gone
+  assert(!w.blocked(hero, 38, 0) && !w.actors[4].visible && w.value("lives")==9 && door.alive());
+  w.value("lives") = 8;
+  hero.x = 20;                                         // on the foe for two frames
+  w.frame(60,0,false); w.frame(60,0,false);
+  assert(heardBegin==2 && heardStay==3 && heardEnd==0);
+  hero.x = 60;
   w.frame(60,0,false);
-  assert(door.alive() && w.value("lives")==9 && !w.actors[4].alive() && w.blocked(hero, 38, 0));
+  assert(heardEnd==1 && heardStay==3 && w.value("lives")==8);  // a number counts once it changes
   for (int i=0; i<4; ++i) w.frame(60,0,false);
   assert(rang==3 && hero.timer==0);
+  w.frame(10,ARC_BTN_B,false); assert(!thing.alive());
+  w.frame(10,ARC_BTN_A,false); assert(!thing.alive());         // only with nine lives
+  w.value("lives") = 9; w.frame(10,ARC_BTN_A,false); assert(thing.alive());
+
+  // The first script's field wins outside of hooks; a value is the object's own.
+  assert(hero.integer("speed")==5 && hero.is(alarm) && hero.is(idle) && hero.boolean("on"));
+  assert(hero.set("speed",7) && hero.integer("speed")==7 && hero.set("on",4) && hero.boolean("on") && !hero.set("none",1));
+  hero.running = 1; assert(hero.integer("speed")==9); hero.running = 0;
+  hero.enable(alarm, false); called[0] = 0; w.send(hero,"x"); assert(!called[0]);
+  hero.enable(alarm); w.send(hero,"x"); assert(called[0]=='x');
+
   assert(w.load(1,0) && writes==1 && onDisk==8);
   Actor &gunner = w.actors[0];
   assert(gunner.flip);
   w.frame(100,0,false);
   w.frame(10,0,false);
   assert(w.actors[1].def==&shot && w.actors[1].vx==-500 && w.actors[1].flip && w.actors[1].x==60+8-10-4-5);
+  // A changed Body is this object's own.
+  Body *own = w.actors[1].get<Body>();
+  assert(own && own==w.actors[1].get<Body>() && !w.actors[1].get<Path>() && !gunner.get<Text>());
+  own->gravity = 100;
+  assert(flies.gravity==0 && w.actors[1].parts!=&bullet);
   for (int i=0; i<60; ++i) w.frame(33,0,false);
   unsigned shots = 0;
   for (int i=1; i<5; ++i) shots += w.actors[i].def != nullptr;
@@ -344,11 +393,13 @@ static void alive() {
   static const uint8_t map[] = {0,1,255,2}, solid[32] = {2};
   static const Moving water[] = {{0,2,100}};
   static const Tiles ground{&sprite,&sprite,{2,2,8,8,map},solid,nullptr,water,1,true};
-  Parts layer; layer.tiles = &ground;
-  const Definition defs[] = {{"ground",nullptr,nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
-                             {"hero",nullptr,nullptr,nullptr,nullptr,nullptr,100,100,8,8,0,0,true}};
-  Level level{"one",defs,nullptr,2,0,1,1000,1000};
-  level.smooth = 100; level.free_x = 20;
+  static const Camera eye{1,100,20,0}, still{-1,0,0,0};
+  Parts layer, look, other; layer.tiles = &ground; look.camera = &eye; other.camera = &still;
+  const Definition defs[] = {{"ground",nullptr,nullptr,nullptr,&layer,0,0,0,0,0,0,true},
+                             {"hero",nullptr,nullptr,nullptr,nullptr,100,100,8,8,0,0,true},
+                             {"eye",nullptr,nullptr,nullptr,&look,0,0,0,0,0,0,true},
+                             {"still",nullptr,nullptr,nullptr,&other,500,500,0,0,0,0,true}};
+  Level level{"one",defs,4,2,1000,1000};
   World w{&level,1,0};
   static uint8_t seen;
   api.gfx.tilemap = [](int32_t,const ArcTilemap *m,int,int){ seen = m->map[0]; };
@@ -361,23 +412,26 @@ static void alive() {
   assert(w.tile(g,1,9)==-1 && w.tile(g,9,9)==2 && w.tile(g,-1,0)==-1 && w.tile(hero,0,0)==-1);
   Actor probe{}; probe.width = probe.height = 4;
   assert(w.blocked(probe,9,0) && w.setTile(g,9,0,-1) && !w.blocked(probe,9,0) && !w.setTile(g,99,0,1));
-  hero.x += 10; w.look(); assert(w.camera_x==40);      // inside the free zone
-  hero.x += 100; w.look();
+  hero.x += 10; w.follow(); assert(w.camera_x==40);      // inside the free zone
+  hero.x += 100; w.follow();
   assert(w.camera_x>40 && w.camera_x<140);
-  for (int i=0; i<200; ++i) w.look();
+  for (int i=0; i<200; ++i) w.follow();
   assert(w.camera_x==140);
   w.shake(3,200);
   bool shook = false;
-  for (int i=0; i<2; ++i) { w.look(); shook |= w.camera_x!=140; assert(w.camera_x>=137 && w.camera_x<=143); }
+  for (int i=0; i<2; ++i) { w.follow(); shook |= w.camera_x!=140; assert(w.camera_x>=137 && w.camera_x<=143); }
   assert(shook);
-  w.look(); assert(w.camera_x==140);
+  w.follow(); assert(w.camera_x==140);
+  assert(w.look(w.actors[3]) && w.camera_x==500-64 && w.camera_y==500-32 && !w.look(hero));  // it stands at its place
+  w.awake2d = false; hero.vx = 0;
+  assert(!w.runs(hero) && w.runs(w.actors[3]));
   w.unload();
 }
 
 int main() {
   arc_sys = &api.sys;
   api.memory.alloc = [](size_t bytes,int) -> void * {
-    assert(allocs < 4);
+    assert(allocs < 40);
     if (fail) return nullptr;
     ++allocs;
     return malloc(bytes);
@@ -402,17 +456,18 @@ int main() {
   api.audio.music_stop = []{ song = nullptr; };
   api.audio.music_playing = []{ return song ? 1 : 0; };
   api.gfx.release = [](int32_t id){ assert(id==7); ++releases; };
-  const Behaviour hooks{create,update,contact,nullptr,leave};
+  const Behaviour hooks{create,update,contact,nullptr,nullptr,nullptr,ended};
   const Field params[] = {{"target",1,Kind::Object},{"dx",1,Kind::Int},{"on",1,Kind::Bool}};
-  const Definition defs[] = {{"hero",&hooks,params,&sprite,&sprite,nullptr,0,0,0,0,3,0,true},
-                             {"goal",nullptr,nullptr,&sprite,&sprite,nullptr,2,0,0,0,0,0,true}};
-  const Route route[] = {{ARC_BTN_B,1}};
-  const Level levels[] = {{"level",defs,route,2,1,-1,0,0},{"menu",nullptr,nullptr,0,0,-1,0,0}};
+  const Script hooks_s[] = {{&hooks,params,3}};
+  const Definition defs[] = {{"hero",hooks_s,&sprite,&sprite,nullptr,0,0,0,0,1,0,true},
+                             {"goal",nullptr,&sprite,&sprite,nullptr,2,0,0,0,0,0,true}};
+  const Level levels[] = {{"level",defs,2,-1,0,0},{"menu",nullptr,0,-1,0,0}};
   World w{levels,2,1};
   assert(w.load(0,0) && creates==1);
   w.frame(33,0,true);
   assert(updates==1 && contacts==1 && !w.actors[2].alive());
-  w.frame(33,ARC_BTN_B,true);
+  w.frame(33,0,true);
+  assert(w.go("menu"));
   assert(w.actors[2].alive() && w.pending==1 && !w.go("unknown"));
   assert(w.load(w.pending,7) && w.carry==7 && releases==1 && destroys==1);
   assert(!w.go("unknown") && w.go("level",42) && !w.go("menu"));
@@ -424,9 +479,10 @@ int main() {
 
   // A hidden object updates but shows nothing, so it registers no image.
   static unsigned drawn, ticks;
-  const Behaviour ghost{nullptr,[](World &, Actor &){ ++ticks; },nullptr,[](World &, Actor &){ ++drawn; }};
-  const Definition one[] = {{"ghost",&ghost,nullptr,&sprite,&sprite,nullptr,0,0,0,0,0,0,false}};
-  const Level dark[] = {{"dark",one,nullptr,1,0,-1,0,0}};
+  const Behaviour ghost{nullptr,[](World &, Actor &){ ++ticks; },nullptr,nullptr,nullptr,[](World &, Actor &){ ++drawn; }};
+  const Script ghost_s[] = {{&ghost,nullptr,0}};
+  const Definition one[] = {{"ghost",ghost_s,&sprite,&sprite,nullptr,0,0,0,0,1,0,false}};
+  const Level dark[] = {{"dark",one,1,-1,0,0}};
   World night{dark,1,0};
   assert(night.load(0,0));
   night.frame(33,0,false);
@@ -442,7 +498,7 @@ int main() {
   animation();
   screens();
   movement();
-  life();
+  events();
   alive();
   assert(!allocs);
 }

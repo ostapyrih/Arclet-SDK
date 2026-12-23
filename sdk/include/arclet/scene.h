@@ -12,20 +12,27 @@ struct Space;    // 3D, <arclet/scene3d.h>
 struct Depth;
 struct Space3;
 using Hook = void (*)(World &, Actor &);
+using Meeting = void (*)(World &, Actor &, Actor &other);
 struct Behaviour {
   Hook create = nullptr;
   Hook update = nullptr;
-  void (*contact)(World &, Actor &, Actor &) = nullptr;
+  Meeting touch = nullptr;  // another object begins to touch this one
+  Meeting stay = nullptr;   // each frame while they touch, the first one too
+  Meeting leave = nullptr;  // they do not touch any more
   Hook draw = nullptr;
   Hook destroy = nullptr;
-  Hook press = nullptr;  // A on the focused Button of this object
-  Hook timer = nullptr;  // actor.timer has run out
+  Hook press = nullptr;     // A on the focused Button of this object
+  Hook timer = nullptr;     // actor.timer has run out
+  void (*event)(World &, Actor &, const char *name) = nullptr;  // `call` of an Event, or world.send
 };
 
 // ---- What the author sets. The scene compiler writes these tables.
 
-enum class Kind : uint8_t { Int, Bool, Object, Sprite, Sound, Music, Scene, Prefab };
+enum class Kind : uint8_t { Int, Bool, Object, Sprite, Sound, Music, Scene, Prefab, Spot };
+// An object of any scene, to arrive at.
+struct Spot { const char *scene, *object; };
 struct Field { const char *name; int32_t value; Kind kind; const void *data = nullptr, *mono = nullptr; };
+struct Script { const Behaviour *does; const Field *fields; uint16_t count; };
 // Tile numbers from `tile` on, one after another in its place.
 struct Moving { uint8_t tile, count; uint16_t ms; };
 // A layer of tiles. solid and through have one bit per tile number.
@@ -49,18 +56,8 @@ struct Clip {
   int16_t next;   // the clip after one that does not loop, or -1
   const ArcSample *sound;  // played when the clip starts
 };
-enum class Event : uint8_t { Start, Touch, Remove, Press };
-// Plays, or stops, one sound or song.
-struct Cue {
-  Event event;
-  const ArcSample *sound;
-  const ArcSong *music;
-  uint8_t volume;
-  int8_t pan;
-  bool repeat, stop;
-};
 // "{}" in the text shows the state of the object in `value`.
-struct Label {
+struct Text {
   const char *text;
   const ArcStrings *strings;
   uint16_t key;
@@ -68,8 +65,6 @@ struct Label {
   int16_t value;
 };
 struct Button { int16_t target; bool first; };
-// `who` on the box goes to the scene `target` and appears at its object `entry`.
-struct Exit { uint16_t target, button; int16_t entry, who; };
 // How an object is placed among the others and against the camera.
 struct Layer {
   int16_t order;         // higher is drawn later; objects of one order as in the list
@@ -78,11 +73,10 @@ struct Layer {
 };
 enum class Form : uint8_t { Rect, Circle, Line, Rise };  // Rise: a line from the bottom left
 struct Shape { Form form; bool fill; uint8_t color, mono; uint16_t width, height; };  // colours on Color and Mono
-enum class Emit : uint8_t { Start, Touch, Remove, Press, Always, Script };
 // Dots that fly out of the middle of the object's Box, or of its position.
 struct Burst {
-  Emit when;
-  uint8_t count, size, color;  // Always: count in a second
+  bool always;                 // `count` in a second, else `count` at once when asked
+  uint8_t count, size, color;
   uint16_t life, speed;        // ms, pixels in a second
   uint16_t direction, spread;  // degrees: 0 right, 90 up
   int16_t gravity;             // pixels in a second, every second
@@ -101,61 +95,76 @@ enum class Way : uint8_t { Back, Loop, Once };
 struct Path { int16_t x, y; uint16_t time, wait; Way way; };
 // A number of the whole game: world.value("coins").
 struct Value { const char *name; int32_t start; bool save; };
-struct Count { Event event; uint16_t value; bool set; int32_t amount; };
 enum class Test : uint8_t { Least, Less, Equal };
-// The object is in the scene only while this is true.
-struct Condition { uint16_t value; Test test; int32_t amount; };
-enum class Birth : uint8_t { Start, Touch, Remove, Press, Every };
-struct Spawner { Birth when; const Definition *what; uint16_t every; int16_t x, y; };
-// When the object leaves the scene by itself.
-struct Life { uint16_t time; bool outside, wall, touch; };
+// When an Event happens. Outside, Wall and Number: once each time it becomes true.
+enum class On : uint8_t { Start, Touch, Leave, Press, Remove, Button, Every, After, Number, Outside, Wall };
+enum class Do : uint8_t { Spawn, Remove, Show, Hide, Wake, Sleep, Enable, Disable, Add, Set, Sound, Music, StopSound, StopMusic,
+                          Burst, Camera, Call };
+enum class Who : uint8_t { Self, Other, Object };
+struct Act {
+  Do what;
+  Who who;
+  int16_t object;    // of Who::Object
+  int32_t amount;    // of Add and Set; a volume; the components of Enable and Disable
+  int16_t x, y;      // where to spawn; the number; pan and repeat of a sound
+  const void *data;  // prefab, sound, song or name
+};
+// What happens to the object -> what to do, one act after another.
+struct Event {
+  On when;
+  uint8_t count;
+  Test test;
+  int16_t value;       // only while this number passes the test; -1 = always
+  int32_t amount;
+  uint16_t time, button;
+  const char *tag;     // Touch, Leave: only with an object that has it
+  const Act *acts;
+};
+// What the player sees of the flat world. Without an object to follow it stands at its own place.
+struct Camera { int16_t follow; uint16_t smooth, free_x, free_y; };
+// Components that can be off: actor.enable(Body_, false). Several can be joined with |.
+enum Component : uint32_t {
+  Look_ = 1, Box_ = 2, Body_ = 4, Path_ = 8, Spin_ = 16, Text_ = 32, Button_ = 64, Particles_ = 128, Events_ = 256,
+  Scripts_ = 0xFF0000u,
+};
 struct Parts {
   const Tiles *tiles = nullptr;
   const Clip *clips = nullptr;
-  const Cue *cues = nullptr;
-  const Label *label = nullptr;
+  const Text *text = nullptr;
   const Button *button = nullptr;
-  const Exit *exit = nullptr;
-  uint8_t clip_count = 0, cue_count = 0;
-  bool solid = false;
-  int16_t arrives = -1;  // an Entry: this object comes in here
   const Layer *layer = nullptr;
   const Shape *shape = nullptr;
   const Burst *bursts = nullptr;
-  uint8_t burst_count = 0;
-  bool through = false;  // stops only what falls on it
-  const char *tag = nullptr, *touches = nullptr;  // touches: notices only objects with this tag
   const Body *body = nullptr;
   const Path *path = nullptr;
-  const Life *life = nullptr;
-  const Count *counts = nullptr;
-  const Condition *conditions = nullptr;
-  const Spawner *spawners = nullptr;
-  uint8_t count_count = 0, condition_count = 0, spawner_count = 0;
+  const Event *events = nullptr;
+  const Camera *camera = nullptr;
   const Space *space = nullptr;  // the object is in 3D
+  const char *tag = nullptr, *touches = nullptr;  // touches: notices only objects with this tag
+  uint8_t clip_count = 0, burst_count = 0, event_count = 0;
+  bool solid = false;
+  bool through = false;  // stops only what falls on it
 };
 enum : uint8_t { InWorld = 0, OnScreen = 1 };  // then 9 anchors, left to right, top to bottom
 struct Definition {
   const char *id;
-  const Behaviour *script;
-  const Field *fields;
+  const Script *scripts;
   const ArcSprite *color, *mono;
   const Parts *parts;
   int16_t x, y;
   uint16_t width, height;
-  uint16_t count;
+  uint8_t count;       // of scripts
   uint8_t anchor;
   bool visible;
+  uint32_t off = 0;    // components that are off at the start
   uint16_t frame = 0;  // of the sprite
   bool flip = false;
 };
-struct Route { uint16_t button, target; };
 struct Level {
   const char *id;
   const Definition *objects;
-  const Route *routes;
-  uint16_t count, buttons;
-  int16_t camera;          // the object the view follows, or -1
+  uint16_t count;
+  int16_t camera;          // the object with the camera at the start, or -1
   uint16_t width, height;  // of the tile layers; 0 without them
   uint8_t background = 0, background_mono = 0;
   bool particles = false;
@@ -163,8 +172,6 @@ struct Level {
   uint16_t fade = 0;
   uint8_t fade_color = 0;
   bool blinds = false;     // strips over the whole screen instead of a curtain
-  uint16_t smooth = 0;          // ms the view takes to come near its object
-  uint16_t free_x = 0, free_y = 0;  // the object moves this far without the view
   const Depth *depth = nullptr;  // the 3D of the scene
 };
 
@@ -179,8 +186,19 @@ struct Place {
   int16_t part[3];  // of the turns of its Spin
 };
 
+template <class T> struct Held;
+template <> struct Held<Text> { static constexpr auto at = &Parts::text; };
+template <> struct Held<Button> { static constexpr auto at = &Parts::button; };
+template <> struct Held<Layer> { static constexpr auto at = &Parts::layer; };
+template <> struct Held<Shape> { static constexpr auto at = &Parts::shape; };
+template <> struct Held<Body> { static constexpr auto at = &Parts::body; };
+template <> struct Held<Path> { static constexpr auto at = &Parts::path; };
+template <> struct Held<Camera> { static constexpr auto at = &Parts::camera; };
+template <> struct Held<Space> { static constexpr auto at = &Parts::space; };
+
 struct Actor {
   const Definition *def;
+  const Parts *parts;      // its components; get<Body>() to change one
   int32_t x, y;
   uint16_t width, height;  // nonzero dimensions enable contact
   int32_t state, image;
@@ -188,7 +206,6 @@ struct Actor {
   bool visible;            // false: neither the sprite nor the draw hook runs
   bool flip;               // draw the sprite mirrored
   uint16_t frame;          // the picture of the sprite, without animation
-  bool touching, touched;  // contact in this frame and in the previous one
   bool held;               // the current clip was chosen by a script
   int8_t clip;             // -1 without animation
   uint16_t step, clock;    // position in the clip, ms in this frame
@@ -198,27 +215,56 @@ struct Actor {
   bool drop;               // falls through what stops only from above
   uint8_t hit;             // the sides its Body or Path hit in this frame
   // The rest belongs to the scene.
-  bool away, ghost;        // its Condition is not true; does not stop others now
+  bool away, ghost;        // setActive(a, false); does not stop others now
+  uint8_t running;         // the script whose hook runs
+  uint16_t seen;           // events whose condition was true already
+  uint32_t off;            // components that are off
+  int32_t *own;            // values of fields that a script has set
+  const ArcSprite *skin;   // another sprite, by setSprite
+  char *words;             // another text, by setText
   int32_t part_x, part_y, pull;
   uint32_t age, way;
   uint8_t *cells, *art;    // a layer that changes: its tiles, and what is drawn
   Place *place;            // of an object in 3D, else null; x and y are not used then
 
-  const Field *field(const char *name, Kind kind) const {
+  // Finds a field of the script that runs, then of the others.
+  const Field *field(const char *name, Kind kind, unsigned *place = nullptr) const {
+    const Field *found = nullptr;
+    unsigned at = 0;
     for (unsigned i=0; i<def->count; ++i) {
-      const auto &f = def->fields[i];
-      if (f.kind == kind && !strcmp(name, f.name)) return &f;
+      const Script &s = def->scripts[i];
+      for (unsigned j=0; j<s.count; ++j, ++at) {
+        if (s.fields[j].kind != kind || strcmp(name, s.fields[j].name) || (found && i != running)) continue;
+        found = s.fields + j;
+        if (place) *place = at;
+      }
     }
-    return nullptr;
+    return found;
+  }
+  int32_t number(const char *name, Kind kind) const {
+    unsigned at = 0;
+    auto f = field(name, kind, &at);
+    return !f ? 0 : own ? own[at] : f->value;
   }
   // The values the author set for this object, by the names of the script's fields.
-  int32_t integer(const char *name) const {
-    auto f = field(name, Kind::Int);
-    return f ? f->value : 0;
-  }
-  bool boolean(const char *name) const {
-    auto f = field(name, Kind::Bool);
-    return f && f->value;
+  int32_t integer(const char *name) const { return number(name, Kind::Int); }
+  bool boolean(const char *name) const { return number(name, Kind::Bool); }
+  // Another value of a number or a switch, for this object alone.
+  bool set(const char *name, int32_t value) {
+    unsigned at = 0, all = 0;
+    auto f = field(name, Kind::Int, &at);
+    const bool whole = f;
+    if (!f) f = field(name, Kind::Bool, &at);
+    if (!f) return false;
+    if (!own) {
+      for (unsigned i=0; i<def->count; ++i) all += def->scripts[i].count;
+      own = static_cast<int32_t *>(arc::sys().memory->alloc(sizeof(int32_t) * all, 0));
+      if (!own) return false;
+      for (unsigned i=0, n=0; i<def->count; ++i)
+        for (unsigned j=0; j<def->scripts[i].count; ++j) own[n++] = def->scripts[i].fields[j].value;
+    }
+    own[at] = whole ? value : value != 0;
+    return true;
   }
   // Null when the author left the field empty.
   const ArcSprite *sprite(const char *name) const {
@@ -237,19 +283,56 @@ struct Actor {
     auto f = field(name, Kind::Scene);
     return f ? static_cast<const char *>(f->data) : nullptr;
   }
+  // An object of any scene: world.go(actor.spot("exit")).
+  const Spot *spot(const char *name) const {
+    auto f = field(name, Kind::Spot);
+    return f ? static_cast<const Spot *>(f->data) : nullptr;
+  }
   // An object that world.spawn(...) can make.
   const Definition *prefab(const char *name) const {
     auto f = field(name, Kind::Prefab);
     return f ? static_cast<const Definition *>(f->data) : nullptr;
   }
-  // False once it is removed, and while its Condition is not true.
+  // A component of this object to change, or null without it: actor.get<Body>()->gravity = 0.
+  // Body, Path, Shape, Layer, Text, Button, Camera, and Space in 3D. Other objects keep theirs.
+  template <class T> T *get() {
+    constexpr auto at = Held<T>::at;
+    if (!parts || !(parts->*at)) return nullptr;
+    const auto copy = [](const void *from, size_t size) {
+      void *p = arc::sys().memory->alloc(size, 0);
+      if (p) memcpy(p, from, size);
+      return p;
+    };
+    if (parts == def->parts) {
+      auto *mine = static_cast<const Parts *>(copy(parts, sizeof(Parts)));
+      if (!mine) return nullptr;
+      parts = mine;
+    }
+    if (parts->*at == def->parts->*at) {
+      auto *mine = static_cast<const T *>(copy(parts->*at, sizeof(T)));
+      if (!mine) return nullptr;
+      const_cast<Parts *>(parts)->*at = mine;
+    }
+    return const_cast<T *>(parts->*at);
+  }
+  // Turns components off and on: actor.enable(Body_, false).
+  void enable(uint32_t components, bool on = true) { off = on ? off & ~components : off | components; }
+  bool enabled(uint32_t component) const { return !(off & component); }
+  // The same for one script: actor.enable(game_scripts::Walk, false).
+  void enable(const Behaviour &script, bool on = true) {
+    for (unsigned i=0; i<def->count; ++i) if (def->scripts[i].does == &script) enable(1u << (16 + i), on);
+  }
+  // False once it is removed, and while it is not active.
   bool alive() const { return def && active && !removed && !away; }
   bool onScreen() const { return def->anchor != InWorld; }
   // Whether the object has this script: other.is(game_scripts::Coin).
-  bool is(const Behaviour &script) const { return def && def->script == &script; }
+  bool is(const Behaviour &script) const {
+    for (unsigned i=0; def && i<def->count; ++i) if (def->scripts[i].does == &script) return true;
+    return false;
+  }
   // The tag of its Box.
   bool tagged(const char *tag) const {
-    return def && def->parts && def->parts->tag && !strcmp(def->parts->tag, tag);
+    return def && parts && parts->tag && !strcmp(parts->tag, tag);
   }
 };
 
@@ -314,7 +397,8 @@ struct Engine3 {
   void (*enter)(World &, Actor &);  // a new object: puts it in its place
   void (*step)(World &);
   void (*draw)(World &);
-  bool (*meets)(const World &, const Actor &, const Actor &);  // their Box3D touch
+  bool (*camera)(const Actor &);     // it has a Camera3D
+  void (*aim)(World &);              // puts the view at the active camera at once
 };
 
 struct World {
@@ -327,10 +411,13 @@ struct World {
   uint32_t elapsed = 0;
   int pending = -1;
   int32_t nextCarry = 0;
-  int nextEntry = -1;
+  const char *arrival = nullptr, *nextArrival = nullptr;  // the object to arrive at
   bool leaving = false, mono = false;
   int camera_x = 0, camera_y = 0;
   int focus = -1;  // the slot of the focused Button
+  int camera = -1;    // the slot of the active camera
+  bool deep = false;  // it is a Camera3D: the models are drawn, not the flat world
+  bool awake2d = true, awake3d = true;  // false: that part of the scene stands still
 
   struct Particle {
     int32_t x, y, vx, vy;  // 1/256 pixel, and that in a second
@@ -400,14 +487,10 @@ struct World {
     const uint32_t now = pack(saved, size);
     if (size && now != kept && arc_save_write(arc_sys, kFile, saved, size) == 0) kept = now;
   }
-  bool met(const Actor &a) const {
-    const Parts *p = a.def->parts;
-    for (unsigned i=0; p && i<p->condition_count; ++i) {
-      const Condition &c = p->conditions[i];
-      const int32_t v = numbers[c.value];
-      if (!(c.test == Test::Least ? v >= c.amount : c.test == Test::Less ? v < c.amount : v == c.amount)) return false;
-    }
-    return true;
+  bool passes(const Event &e) const {
+    if (e.value < 0) return true;
+    const int32_t v = numbers[e.value];
+    return e.test == Test::Least ? v >= e.amount : e.test == Test::Less ? v < e.amount : v == e.amount;
   }
 
   // References always address the original authored slot, never a later clone.
@@ -425,29 +508,102 @@ struct World {
       if (!strcmp(level->objects[i].id, id)) return at(i);
     return nullptr;
   }
+  // The next object with a tag: for (Actor *a = nullptr; (a = world.next("enemy", a)); ) ...
+  Actor *next(const char *tag, const Actor *after = nullptr) {
+    for (unsigned i = after ? unsigned(after - actors) + 1 : 0; i<capacity; ++i)
+      if (actors[i].alive() && actors[i].tagged(tag)) return actors + i;
+    return nullptr;
+  }
+  // Takes the object out of the game and brings it back: it is not drawn, does not move,
+  // touch or run. Another object must bring it back.
+  void setActive(Actor &a, bool on) { a.away = !on; }
+  // Calls the event hook of its scripts.
+  void send(Actor &a, const char *name) {
+    run(a, [&](const Behaviour &b) { if (b.event) b.event(*this, a, name); });
+  }
+  template <class Call> void run(Actor &a, Call call) {
+    const uint8_t before = a.running;
+    for (unsigned i=0; i<a.def->count; ++i) {
+      if (!a.enabled(1u << (16 + i))) continue;
+      a.running = uint8_t(i);
+      call(*a.def->scripts[i].does);
+    }
+    a.running = before;
+  }
+  void run(Actor &a, Hook Behaviour::*hook) {
+    run(a, [&](const Behaviour &b) { if (b.*hook && !a.removed) (b.*hook)(*this, a); });
+  }
+  // Another sprite for this object; null brings back its own.
+  void setSprite(Actor &a, const ArcSprite *sprite) {
+    if (a.skin == sprite) return;
+    const int32_t image = a.image;
+    a.skin = sprite;
+    a.image = 0;
+    drop(image);
+  }
+  // Another text for an object with a Text. It is copied. "{coins}" shows a number here too.
+  bool setText(Actor &a, const char *words) {
+    Text *t = a.get<Text>();
+    const size_t size = strlen(words) + 1;
+    char *mine = t ? static_cast<char *>(sys().memory->alloc(size, 0)) : nullptr;
+    if (!mine) return false;
+    memcpy(mine, words, size);
+    if (a.words) sys().memory->free(a.words);
+    t->text = a.words = mine;
+    t->strings = nullptr;
+    return true;
+  }
+  // The player looks through this object's Camera or Camera3D from now on.
+  bool look(Actor &a) {
+    const bool is3d = space && engine3->camera(a);
+    if (!is3d && !(a.parts && a.parts->camera)) return false;
+    camera = &a - actors;
+    deep = is3d;
+    if (is3d) engine3->aim(*this);
+    else follow(true);
+    return true;
+  }
   // Opens another scene after this frame. The number arrives there as carry.
   bool go(const char *id, int32_t transfer = 0) {
     if (!id) return false;
     for (unsigned i=0; i<count; ++i)
-      if (!strcmp(levels[i].id, id)) return enter(i, -1, transfer);
+      if (!strcmp(levels[i].id, id)) return enter(i, nullptr, transfer);
     return false;
+  }
+  // The same, to arrive at an object of that scene: see arrive().
+  bool go(const char *id, const char *object, int32_t transfer = 0) {
+    if (!go(id, transfer)) return false;
+    nextArrival = object;
+    return true;
+  }
+  bool go(const Spot *spot, int32_t transfer = 0) { return spot && go(spot->scene, spot->object, transfer); }
+  // In a create hook: puts the object where go() said, its feet at the feet of what is there.
+  bool arrive(Actor &a) {
+    const Actor *to = nullptr;
+    for (unsigned i=0; arrival && i<level->count; ++i)
+      if (!strcmp(level->objects[i].id, arrival)) to = actors + i;
+    if (!to) return false;
+    if (a.place && to->place) { *a.place = *to->place; return true; }
+    a.x = a.last_x = to->width ? to->x + (int(to->width) - a.width) / 2 : to->x;
+    a.y = a.last_y = to->height ? to->y + int(to->height) - a.height : to->y;
+    return true;
   }
   // The next scene can be loaded: the old one has closed.
   bool ready() const { return pending >= 0 && (!level || closing >= level->fade); }
-  bool enter(unsigned scene, int entry, int32_t transfer) {
+  bool enter(unsigned scene, const char *object, int32_t transfer) {
     if (leaving || pending >= 0 || scene >= count) return false;
     pending = scene;
-    nextEntry = entry;
+    nextArrival = object;
     nextCarry = transfer;
     closing = 0;
     return true;
   }
   // The same scene from its beginning.
-  bool restart() { return level && enter(level - levels, -1, carry); }
+  bool restart() { return level && enter(level - levels, arrival, carry); }
 
   static Actor fresh(const Definition *d, int32_t x, int32_t y) {
     Actor a{};
-    a.def = d; a.x = a.last_x = x; a.y = a.last_y = y;
+    a.def = d; a.parts = d->parts; a.off = d->off; a.x = a.last_x = x; a.y = a.last_y = y;
     a.width = d->width; a.height = d->height;
     a.visible = d->visible;
     a.frame = d->frame;
@@ -458,7 +614,7 @@ struct World {
   }
   // A new object from a prefab: spawn(actor.prefab("bullet"), x, y). Null without room for it.
   Actor *spawn(const Definition *what, int32_t x, int32_t y) {
-    if (leaving || !what) return nullptr;
+    if (leaving || !what || (what->parts && what->parts->space && !space)) return nullptr;
     for (unsigned j=level->count; j<capacity; ++j) {
       if (actors[j].def) continue;
       actors[j] = fresh(what, x, y);
@@ -475,19 +631,20 @@ struct World {
   }
   // Takes the object out of the scene after this frame.
   void remove(Actor &a) {
-    if (!a.removed) cue(a, Event::Remove);
+    if (a.removed) return;
     a.removed = true;
+    fire(a, On::Remove);
   }
 
   // ---- Solid tiles and boxes
 
   static const uint8_t *cellsOf(const Actor &layer) {
-    return layer.cells ? layer.cells : layer.def->parts->tiles->map.map;
+    return layer.cells ? layer.cells : layer.parts->tiles->map.map;
   }
   // The place of a point of the level in the tiles of a layer, or -1.
   static int cellAt(const Actor &layer, int x, int y) {
-    if (!layer.def->parts || !layer.def->parts->tiles) return -1;
-    const ArcTilemap &m = layer.def->parts->tiles->map;
+    if (!layer.parts || !layer.parts->tiles) return -1;
+    const ArcTilemap &m = layer.parts->tiles->map;
     x -= layer.x; y -= layer.y;
     if (x < 0 || y < 0 || x >= m.cols * m.tile_w || y >= m.rows * m.tile_h) return -1;
     return y / m.tile_h * m.cols + x / m.tile_w;
@@ -500,7 +657,7 @@ struct World {
   }
   // Some tile of the layer shows its next picture in this frame.
   bool turns(const Actor &layer) const {
-    const Tiles &t = *layer.def->parts->tiles;
+    const Tiles &t = *layer.parts->tiles;
     for (unsigned j=0; j<t.moving_count; ++j)
       if (clock / t.moving[j].ms != (clock - (elapsed < 100 ? elapsed : 100)) / t.moving[j].ms) return true;
     return false;
@@ -514,7 +671,7 @@ struct World {
     return true;
   }
   void redraw(Actor &layer) {
-    const Tiles &t = *layer.def->parts->tiles;
+    const Tiles &t = *layer.parts->tiles;
     const uint8_t *from = cellsOf(layer);
     for (unsigned i=0; i < unsigned(t.map.cols) * t.map.rows; ++i) {
       layer.art[i] = from[i];
@@ -523,7 +680,7 @@ struct World {
     }
   }
   bool solidTile(const Actor &layer, int x, int y, int w, int h) const {
-    const Tiles &t = *layer.def->parts->tiles;
+    const Tiles &t = *layer.parts->tiles;
     const uint8_t *cells = cellsOf(layer);
     if (!t.solid || !t.map.tile_w || !t.map.tile_h) return false;
     x -= layer.x; y -= layer.y;
@@ -549,14 +706,14 @@ struct World {
     for (unsigned i=0; i<capacity; ++i) {
       const Actor &b = actors[i];
       if (&b == &a || !stops(b)) continue;
-      if (b.def->parts->tiles && solidTile(b, x, y, width, height)) return true;
-      if (b.def->parts->solid && x < b.x + b.width && b.x < x + width &&
+      if (b.parts->tiles && b.enabled(Look_) && solidTile(b, x, y, width, height)) return true;
+      if (b.parts->solid && b.enabled(Box_) && x < b.x + b.width && b.x < x + width &&
           y < b.y + b.height && b.y < y + height) return true;
     }
     return false;
   }
   static bool stops(const Actor &b) {
-    return b.def && !b.removed && !b.away && !b.ghost && b.def->parts && !b.onScreen();
+    return b.def && !b.removed && !b.away && !b.ghost && b.parts && !b.onScreen() && !b.place;
   }
   // Would something `width` wide with its lowest row at y come down on a floor
   // that stops only from above?
@@ -565,9 +722,9 @@ struct World {
     for (unsigned i=0; i<capacity; ++i) {
       const Actor &b = actors[i];
       if (&b == &a || !stops(b)) continue;
-      const Parts &p = *b.def->parts;
-      if (p.through && y == b.y && x < b.x + b.width && b.x < x + width) return true;
-      if (!p.tiles || !p.tiles->through) continue;
+      const Parts &p = *b.parts;
+      if (p.through && b.enabled(Box_) && y == b.y && x < b.x + b.width && b.x < x + width) return true;
+      if (!p.tiles || !p.tiles->through || !b.enabled(Look_)) continue;
       const ArcTilemap &m = p.tiles->map;
       const int row = y - b.y;
       if (row < 0 || row % m.tile_h || row >= m.rows * m.tile_h) continue;
@@ -647,18 +804,18 @@ struct World {
     along(p, a.way, nx, ny);
     const int dx = nx - x, dy = ny - y;
     if (!dx && !dy) return;
-    const bool solid = a.def->parts->solid, holds = solid || a.def->parts->through;
+    const bool solid = a.parts->solid, holds = (solid || a.parts->through) && a.enabled(Box_);
     const int32_t top = a.y;
     a.ghost = true;
     a.x += dx; a.y += dy;
     for (unsigned i=0; holds && i<capacity; ++i) {
       Actor &b = actors[i];
       if (&b == &a || !b.alive() || !b.width || !b.height || b.onScreen()) continue;
-      const Parts *q = b.def->parts;
+      const Parts *q = b.parts;
       if (q && (q->path || (q->solid && !q->body))) continue;
       const bool rides = b.y + b.height == top && b.vy >= 0 && !b.drop && b.x < a.x - dx + a.width && a.x - dx < b.x + b.width;
       const bool pushed = solid && b.x < a.x + a.width && a.x < b.x + b.width && b.y < a.y + a.height && a.y < b.y + b.height &&
-                          (b.def->script || (q && q->body));
+                          (b.def->count || (q && q->body));
       if (rides || pushed) move(b, dx, dy);
     }
     a.ghost = false;
@@ -666,31 +823,51 @@ struct World {
   void travel() {
     for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
-      if (a.alive() && a.def->parts && a.def->parts->path) follow(a, *a.def->parts->path);
+      if (runs(a) && a.parts && a.parts->path && a.enabled(Path_)) follow(a, *a.parts->path);
     }
     for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
-      if (a.alive() && a.def->parts && a.def->parts->body) fall(a, *a.def->parts->body);
+      if (runs(a) && a.parts && a.parts->body && a.enabled(Body_)) fall(a, *a.parts->body);
     }
   }
-  // Timers, spawners and the end of a life.
+  // It has something in the flat world, so that awake2d means it too.
+  static bool flat(const Actor &a) {
+    const Parts *p = a.parts;
+    return !a.onScreen() && !a.place && (a.def->color || a.width || (p && (p->tiles || p->clips || p->shape || p->text || p->bursts)));
+  }
+  // It lives and its part of the scene does not sleep.
+  bool runs(const Actor &a) const { return a.alive() && (a.place ? awake3d : awake2d || !flat(a)); }
+  // Timers and the events that nobody else causes.
   void grow(Actor &a) {
     if (a.timer > 0 && (a.timer -= int32_t(elapsed)) <= 0) {
       a.timer = 0;
-      if (a.def->script && a.def->script->timer) a.def->script->timer(*this, a);
+      run(a, &Behaviour::timer);
     }
-    const Parts *p = a.def->parts;
+    const Parts *p = a.parts;
     if (!p || !a.alive()) return;
+    const uint32_t before = a.age;
     a.age += elapsed;
-    for (unsigned i=0; i<p->spawner_count; ++i) {
-      const Spawner &s = p->spawners[i];
-      if (s.when != Birth::Every) continue;
-      // From its own age, so several spawners of an object keep their own time.
-      if (a.age / s.every != (a.age - elapsed) / s.every) bear(a, s);
+    for (unsigned i=0; i<p->event_count && a.alive(); ++i) {
+      const Event &e = p->events[i];
+      bool now = false;
+      if (e.when == On::Every) {
+        // From its own age, so several events of an object keep their own time.
+        if (a.age / e.time != before / e.time) fire(a, e);
+        continue;
+      }
+      if (e.when == On::After) {
+        if (before < e.time && a.age >= e.time) fire(a, e);
+        continue;
+      }
+      if (e.when == On::Number) now = passes(e);
+      else if (e.when == On::Outside) now = !a.onScreen() && !seen(a);
+      else if (e.when == On::Wall) now = a.hit;
+      else continue;
+      const uint16_t bit = uint16_t(1u << i);
+      const bool was = a.seen & bit;
+      a.seen = now ? a.seen | bit : a.seen & ~bit;
+      if (now && !was) fire(a, e);
     }
-    if (!p->life) return;
-    const Life &l = *p->life;
-    if ((l.time && a.age >= l.time) || (l.wall && a.hit) || (l.outside && !a.onScreen() && !seen(a))) remove(a);
   }
   // A little more than the screen, so that what appears beside it can come in.
   bool seen(const Actor &a) const {
@@ -698,12 +875,12 @@ struct World {
     return a.place || (a.x < view_x + arc::width() + kNear && a.x + a.width > view_x - kNear &&
                        a.y < view_y + arc::height() + kNear && a.y + a.height > view_y - kNear);
   }
-  void bear(const Actor &a, const Spawner &s) {
-    const int x = a.flip ? a.width - s.x - s.what->width : s.x;
-    if (Actor *b = spawn(s.what, a.x + x, a.y + s.y)) {
+  void bear(const Actor &a, const Definition &what, int x, int y) {
+    const int dx = a.flip ? a.width - x - what.width : x;
+    if (Actor *b = spawn(&what, a.x + dx, a.y + y)) {
       if (a.place && b->place) {
         *b->place = *a.place;
-        b->place->x += s.x; b->place->y += s.y;
+        b->place->x += x; b->place->y += y;
       }
       if (a.flip) { b->vx = -b->vx; b->flip = !b->flip; }
     }
@@ -719,28 +896,41 @@ struct World {
     return int(root);
   }
 
-  // ---- Animation and sounds
+  // ---- Events, animation and sounds
 
-  void cue(const Actor &a, Event event) {
-    if (!a.def->parts) return;
-    for (unsigned i=0; i<a.def->parts->count_count; ++i) {
-      const Count &c = a.def->parts->counts[i];
-      if (c.event == event) numbers[c.value] = c.set ? c.amount : numbers[c.value] + c.amount;
+  // The events of an object that wait for this. `other` is what it touches.
+  void fire(Actor &a, On when, Actor *other = nullptr, uint16_t pressed = 0) {
+    for (unsigned i=0; a.parts && i<a.parts->event_count; ++i) {
+      const Event &e = a.parts->events[i];
+      if (e.when != when || (when == On::Button && !(pressed & e.button)) || (e.tag && other && !other->tagged(e.tag))) continue;
+      fire(a, e, other);
     }
-    for (unsigned i=0; i<a.def->parts->spawner_count; ++i)
-      if (uint8_t(a.def->parts->spawners[i].when) == uint8_t(event)) bear(a, a.def->parts->spawners[i]);
-    for (unsigned i=0; i<a.def->parts->burst_count; ++i)
-      if (uint8_t(a.def->parts->bursts[i].when) == uint8_t(event)) burst(a, a.def->parts->bursts[i], a.def->parts->bursts[i].count);
-    for (unsigned i=0; i<a.def->parts->cue_count; ++i) {
-      const Cue &c = a.def->parts->cues[i];
-      if (c.event != event) continue;
-      if (c.stop) {
-        scene::stop(c.sound);
-        scene::stop(c.music);
-      } else {
-        scene::play(c.sound, c.volume, c.pan, c.repeat);
-        scene::play(c.music, c.volume, c.pan);
-      }
+  }
+  void fire(Actor &a, const Event &e, Actor *other = nullptr) {
+    if (!a.enabled(Events_) || !passes(e)) return;
+    for (unsigned i=0; i<e.count; ++i) act(a, e.acts[i], other);
+  }
+  void act(Actor &a, const Act &c, Actor *other) {
+    // An object that is not active can still be brought back.
+    Actor *who = c.who == Who::Self ? &a : c.who == Who::Other ? other :
+                 c.object >= 0 && c.object < level->count && actors[c.object].def && !actors[c.object].removed ? actors + c.object : nullptr;
+    const auto *sound = static_cast<const ArcSample *>(c.data);
+    const auto *song = static_cast<const ArcSong *>(c.data);
+    switch (c.what) {
+      case Do::Spawn: if (who) bear(*who, *static_cast<const Definition *>(c.data), c.x, c.y); break;
+      case Do::Remove: if (who) remove(*who); break;
+      case Do::Show: case Do::Hide: if (who) who->visible = c.what == Do::Show; break;
+      case Do::Wake: case Do::Sleep: if (who) setActive(*who, c.what == Do::Wake); break;
+      case Do::Enable: case Do::Disable: if (who) who->enable(uint32_t(c.amount), c.what == Do::Enable); break;
+      case Do::Add: numbers[c.x] += c.amount; break;
+      case Do::Set: numbers[c.x] = c.amount; break;
+      case Do::Sound: scene::play(sound, uint32_t(c.amount), c.x, c.y); break;
+      case Do::Music: scene::play(song, uint32_t(c.amount), c.x); break;
+      case Do::StopSound: scene::stop(sound); break;
+      case Do::StopMusic: scene::stop(song); break;
+      case Do::Burst: if (who) emit(*who); break;
+      case Do::Camera: if (who) look(*who); break;
+      case Do::Call: if (who) send(*who, static_cast<const char *>(c.data)); break;
     }
   }
   void show(Actor &a, int clip, bool held) {
@@ -748,12 +938,12 @@ struct World {
     if (clip == a.clip) return;
     a.clip = clip;
     a.step = a.clock = 0;
-    if (clip >= 0) scene::play(a.def->parts->clips[clip].sound);
+    if (clip >= 0) scene::play(a.parts->clips[clip].sound);
   }
   // Shows a clip until it ends, or until another call when it loops.
   bool animate(Actor &a, const char *name) {
-    for (int i=0; a.def->parts && i<a.def->parts->clip_count; ++i)
-      if (!strcmp(a.def->parts->clips[i].name, name)) {
+    for (int i=0; a.parts && i<a.parts->clip_count; ++i)
+      if (!strcmp(a.parts->clips[i].name, name)) {
         if (i != a.clip || !a.held) { a.clip = -1; show(a, i, true); }
         return true;
       }
@@ -761,7 +951,7 @@ struct World {
   }
   void release(Actor &a) { a.held = false; }  // conditions choose the clip again
   void advance(Actor &a) {
-    const Parts *p = a.def->parts;
+    const Parts *p = a.parts;
     if (!p || !p->clip_count) return;
     const int dx = a.x - a.last_x, dy = a.y - a.last_y;
     a.last_x = a.x; a.last_y = a.y;
@@ -819,16 +1009,16 @@ struct World {
       p.vx = speed * sine(angle + 90);
       p.vy = -speed * sine(angle);
       p.gravity = b.gravity;
-      p.order = a.def->parts->layer ? a.def->parts->layer->order : 0;
+      p.order = a.parts->layer ? a.parts->layer->order : 0;
       p.left = uint16_t(b.life / 2 + chance(b.life / 2 + 1u) + 1);
       p.size = b.size; p.color = b.color;
       p.fixed = a.onScreen();
     }
   }
-  // Lets the object's Particles fly from a script: the first ones, or by number.
-  void emit(const Actor &a, unsigned number = 0) {
-    const Parts *p = a.def ? a.def->parts : nullptr;
-    if (p && number < p->burst_count) burst(a, p->bursts[number], p->bursts[number].count);
+  // Lets the object's Particles fly: all that do not fly always.
+  void emit(const Actor &a) {
+    for (unsigned i=0; a.parts && a.enabled(Particles_) && i<a.parts->burst_count; ++i)
+      if (!a.parts->bursts[i].always) burst(a, a.parts->bursts[i], a.parts->bursts[i].count);
   }
   void fly() {
     const int ms = elapsed < 100 ? int(elapsed) : 100;
@@ -845,10 +1035,10 @@ struct World {
     }
     for (unsigned i=0; i<capacity; ++i) {
       const Actor &a = actors[i];
-      if (!a.alive() || !a.visible || !a.def->parts) continue;
-      for (unsigned j=0; j<a.def->parts->burst_count; ++j) {
-        const Burst &b = a.def->parts->bursts[j];
-        if (b.when == Emit::Always) burst(a, b, clock * b.count / 1000 - before * b.count / 1000);
+      if (!runs(a) || !a.visible || !a.parts || !a.enabled(Particles_)) continue;
+      for (unsigned j=0; j<a.parts->burst_count; ++j) {
+        const Burst &b = a.parts->bursts[j];
+        if (b.always) burst(a, b, clock * b.count / 1000 - before * b.count / 1000);
       }
     }
   }
@@ -860,12 +1050,12 @@ struct World {
     x += n % 3 * arc::width() / 2;
     y += n / 3 * arc::height() / 2;
   }
-  static const char *words(const Label &l) {
+  static const char *words(const Text &l) {
     const char *s = l.strings ? arc::tr(*l.strings, l.key) : l.text;
     return s ? s : "";
   }
   void write(const Actor &a, int x, int y, uint32_t color) {
-    const Label &l = *a.def->parts->label;
+    const Text &l = *a.parts->text;
     const char *s = words(l);
     char line[96];
     unsigned n = 0;
@@ -901,14 +1091,13 @@ struct World {
   }
   bool selectable(int slot) {
     const Actor *a = at(slot);
-    return a && a->visible && a->def->parts && a->def->parts->button;
+    return a && a->visible && a->parts && a->parts->button && a->enabled(Button_);
   }
   void navigate(uint16_t pressed) {
     if (!selectable(focus)) {
       focus = -1;
       for (int i=0; i<level->count; ++i)
-        if (selectable(i) && (focus < 0 || (level->objects[i].parts->button->first &&
-                                           !level->objects[focus].parts->button->first))) focus = i;
+        if (selectable(i) && (focus < 0 || (actors[i].parts->button->first && !actors[focus].parts->button->first))) focus = i;
     }
     if (focus < 0) return;
     Actor &a = actors[focus];
@@ -926,10 +1115,10 @@ struct World {
       }
       if (best >= 0) focus = best;
     } else if (pressed & ARC_BTN_A) {
-      cue(a, Event::Press);
-      const Button &b = *a.def->parts->button;
-      if (a.def->script && a.def->script->press) a.def->script->press(*this, a);
-      if (b.target >= 0) enter(b.target, -1, 0);
+      const int target = a.parts->button->target;
+      fire(a, On::Press);
+      run(a, &Behaviour::press);
+      if (target >= 0) enter(target, nullptr, 0);
     }
   }
   // Shakes the view by up to `size` pixels for `ms`.
@@ -940,27 +1129,33 @@ struct World {
   static int lag(int from, int to, int free) {
     return to > from + free / 2 ? to - free / 2 : to < from - free / 2 ? to + free / 2 : from;
   }
-  int glide(int from, int to) const {
-    const int way = to - from, step = way * int(elapsed) / int(level->smooth + elapsed);
+  int glide(int from, int to, int smooth) const {
+    const int way = to - from, step = way * int(elapsed) / int(smooth + elapsed);
     return from + (step ? step : way > 0 ? 1 : way < 0 ? -1 : 0);
   }
-  void look(bool now = false) {
-    const Actor *who = at(level->camera);
-    if (who) {
+  // Moves the view of the flat world after its camera.
+  void follow(bool now = false) {
+    const Actor *eye = deep ? nullptr : at(camera);
+    if (const Camera *c = eye && eye->parts ? eye->parts->camera : nullptr) {
+      const Actor *who = c->follow < 0 ? eye : at(c->follow);
+      if (!who) return shudder();
       const int w = arc::width(), h = arc::height();
       const int mx = who->x + who->width / 2, my = who->y + who->height / 2;
-      eye_x = now ? mx : lag(eye_x, mx, level->free_x);
-      eye_y = now ? my : lag(eye_y, my, level->free_y);
+      eye_x = now ? mx : lag(eye_x, mx, c->free_x);
+      eye_y = now ? my : lag(eye_y, my, c->free_y);
       int x = eye_x - w / 2, y = eye_y - h / 2;
       if (level->width) {
         x = level->width <= w ? (level->width - w) / 2 : x < 0 ? 0 : x > level->width - w ? level->width - w : x;
         // A level lower than the screen stands on its bottom edge.
         y = level->height <= h ? level->height - h : y < 0 ? 0 : y > level->height - h ? level->height - h : y;
       }
-      const bool slow = level->smooth && !now && elapsed;
-      view_x = slow ? glide(view_x, x) : x;
-      view_y = slow ? glide(view_y, y) : y;
+      const bool slow = c->smooth && !now && elapsed;
+      view_x = slow ? glide(view_x, x, c->smooth) : x;
+      view_y = slow ? glide(view_y, y, c->smooth) : y;
     }
+    shudder();
+  }
+  void shudder() {
     camera_x = view_x; camera_y = view_y;
     if (!shaking) return;
     shaking = shaking > elapsed ? uint16_t(shaking - elapsed) : 0;
@@ -970,18 +1165,32 @@ struct World {
 
   // ---- Life of a scene
 
+  // Releases a picture that no object uses any more.
+  void drop(int32_t image) {
+    if (image <= 0) return;
+    for (unsigned i=0; i<capacity; ++i)
+      if (actors[i].image == image) return;
+    sys().gfx->release(image);
+  }
+  // Frees the copies of components that a script has changed.
+  template <class T> static void lose(const Actor &a) {
+    constexpr auto at = Held<T>::at;
+    if (a.parts->*at != a.def->parts->*at) sys().memory->free(const_cast<T *>(a.parts->*at));
+  }
   void destroy(Actor &a) {
-    if (a.created && a.def && a.def->script && a.def->script->destroy)
-      a.def->script->destroy(*this, a);
+    if (a.created && a.def)
+      run(a, [&](const Behaviour &b) { if (b.destroy) b.destroy(*this, a); });
     const int32_t image = a.image;
-    if (a.cells) sys().memory->free(a.cells);
-    if (a.art) sys().memory->free(a.art);
-    a = {};
-    if (image > 0) {
-      for (unsigned i=0; i<capacity; ++i)
-        if (actors[i].image == image) return;
-      sys().gfx->release(image);
+    if (a.def && a.parts != a.def->parts) {
+      lose<Text>(a); lose<Button>(a); lose<Layer>(a); lose<Shape>(a); lose<Body>(a); lose<Path>(a); lose<Camera>(a);
+      if (a.parts->space != a.def->parts->space) sys().memory->free(const_cast<Space *>(a.parts->space));
+      sys().memory->free(const_cast<Parts *>(a.parts));
     }
+    void *rooms[] = {a.cells, a.art, a.own, a.words};
+    for (void *p : rooms) if (p) sys().memory->free(p);
+    forget(&a - actors);
+    a = {};
+    drop(image);
   }
   void unload() {
     leaving = true;
@@ -997,7 +1206,10 @@ struct World {
       }
     }
     if (particles) sys().memory->free(particles);
+    if (pairs) sys().memory->free(pairs);
     particles = nullptr;
+    pairs = nullptr;
+    pair_count = 0;
     if (space) engine3->unload(*this);
     if (actors) sys().memory->free(actors);
     actors = nullptr;
@@ -1007,7 +1219,7 @@ struct World {
   }
   // Tiles that change need memory of their own. Without it the layer stays as it was drawn.
   void prepare(Actor &a) {
-    const Tiles *t = a.def->parts ? a.def->parts->tiles : nullptr;
+    const Tiles *t = a.parts ? a.parts->tiles : nullptr;
     if (!t || (!t->changes && !t->moving_count)) return;
     const size_t size = size_t(t->map.cols) * t->map.rows;
     if (t->changes && !a.cells && (a.cells = static_cast<uint8_t *>(sys().memory->alloc(size, 1)))) memcpy(a.cells, t->map.map, size);
@@ -1015,8 +1227,6 @@ struct World {
     if (a.art) redraw(a);
   }
   void activate() {
-    if (named) for (unsigned i=0; i<capacity; ++i)
-      if (actors[i].def) actors[i].away = !met(actors[i]);
     // Snapshot queued spawns so callbacks cannot recursively activate more.
     for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
@@ -1027,17 +1237,21 @@ struct World {
       if (a.alive() && !a.created) {
         a.created = true;
         prepare(a);
-        cue(a, Event::Start);
-        if (a.def->script && a.def->script->create) a.def->script->create(*this, a);
+        fire(a, On::Start);
+        run(a, &Behaviour::create);
       }
     }
   }
-  bool load(unsigned index, int32_t transfer, int entry = -1) {
+  bool load(unsigned index, int32_t transfer, const char *object = nullptr) {
     if (index >= count) return false;
     unload();
     save();
     pending = -1;
     carry = transfer;
+    arrival = object;
+    camera = -1;
+    deep = false;
+    awake2d = awake3d = true;
     elapsed = 0;
     focus = -1;
     camera_x = camera_y = view_x = view_y = 0;
@@ -1065,36 +1279,55 @@ struct World {
       actors[i] = fresh(&d, x, y);
     }
     if (level->depth && engine3 && !engine3->load(*this)) return false;
-    if (entry >= 0 && entry < level->count && level->objects[entry].parts) {
-      const int who = level->objects[entry].parts->arrives;
-      if (who >= 0) {
-        Actor &a = actors[who];
-        a.x = a.last_x = actors[entry].x;
-        a.y = a.last_y = actors[entry].y;
-        if (a.place && actors[entry].place) *a.place = *actors[entry].place;
-        a.state = transfer;
-      }
-    }
+    if (level->camera >= 0) look(actors[level->camera]);
     activate();
-    look(true);
+    if (deep) engine3->aim(*this);
+    else follow(true);
     return true;
   }
+  // Objects that touch: which one notices which other. Kept for one more frame, to tell a
+  // new touch from one that lasts and from one that has ended.
+  struct Pair { uint16_t a, b; bool now; };
+  static constexpr unsigned kPairs = 96;
+  Pair *pairs = nullptr;
+  unsigned pair_count = 0;
   void meet(Actor &a, Actor &b) {
-    const Parts *p = a.def->parts;
+    const Parts *p = a.parts;
     if (p && p->touches && !b.tagged(p->touches)) return;
-    a.touching = true;
-    if (!a.touched) cue(a, Event::Touch);
-    if (a.def->script && a.def->script->contact) a.def->script->contact(*this, a, b);
-    if (p && p->life && p->life->touch) remove(a);
+    if (!a.def->count && !(p && p->event_count)) return;  // nobody would hear of it
+    if (!pairs && !(pairs = static_cast<Pair *>(sys().memory->alloc(sizeof(Pair) * kPairs, 0)))) return;
+    const unsigned i = &a - actors, j = &b - actors;
+    unsigned at = 0;
+    while (at < pair_count && (pairs[at].a != i || pairs[at].b != j)) ++at;
+    if (at < pair_count) pairs[at].now = true;
+    else {
+      if (pair_count == kPairs) return;
+      pairs[pair_count++] = {uint16_t(i), uint16_t(j), true};
+      fire(a, On::Touch, &b);
+      meeting(a, b, &Behaviour::touch);
+    }
+    if (b.alive()) meeting(a, b, &Behaviour::stay);
   }
-  void leaveBy(Actor &a, uint16_t pressed) {
-    const Exit &e = *a.def->parts->exit;
-    const Actor *who = at(e.who);
-    if (!who || (e.button && !(pressed & e.button))) return;
-    if (a.place) {
-      if (space && engine3->meets(*this, a, *who)) enter(e.target, e.entry, who->state);
-    } else if (a.x < who->x + who->width && who->x < a.x + a.width && a.y < who->y + who->height && who->y < a.y + a.height)
-      enter(e.target, e.entry, who->state);
+  void meeting(Actor &a, Actor &b, Meeting Behaviour::*hook) {
+    run(a, [&](const Behaviour &does) { if (does.*hook && a.alive()) (does.*hook)(*this, a, b); });
+  }
+  // The pairs that did not touch in this frame.
+  void part() {
+    for (unsigned i=0; i<pair_count; ) {
+      Pair &p = pairs[i];
+      Actor &a = actors[p.a], &b = actors[p.b];
+      // What sleeps still touches.
+      if (p.now || (a.alive() && b.alive() && (!runs(a) || !runs(b)))) { p.now = false; ++i; continue; }
+      p = pairs[--pair_count];
+      if (!a.alive() || !b.alive()) continue;
+      fire(a, On::Leave, &b);
+      meeting(a, b, &Behaviour::leave);
+    }
+  }
+  void forget(unsigned slot) {
+    for (unsigned i=0; i<pair_count; )
+      if (pairs[i].a == slot || pairs[i].b == slot) pairs[i] = pairs[--pair_count];
+      else ++i;
   }
   // Calls put(x, y) for every place on the screen where the object shows.
   template <class Put> static void over(const Layer *l, int x, int y, int w, int h, Put put) {
@@ -1117,14 +1350,15 @@ struct World {
     else arc::line(x, y + h - 1, x + w - 1, y, color);
   }
   void paint(Actor &a) {
-    const Parts *p = a.def->parts;
+    const Parts *p = a.parts;
     const Layer *layer = p ? p->layer : nullptr;
     const bool fixed = a.onScreen();
     const int cx = fixed ? 0 : layer ? camera_x * layer->move_x / 100 : camera_x;
     const int cy = fixed ? 0 : layer ? camera_y * layer->move_y / 100 : camera_y;
     arc::camera(cx, cy);
     const int sx = a.x - cx, sy = a.y - cy;
-    if (p && p->tiles) {
+    const bool drawn = a.enabled(Look_);
+    if (p && p->tiles && drawn) {
       const ArcSprite *tiles = mono ? p->tiles->mono : p->tiles->color;
       ArcTilemap map = p->tiles->map;
       map.map = a.art ? a.art : cellsOf(a);
@@ -1132,26 +1366,26 @@ struct World {
       if (a.image > 0) over(layer, sx, sy, map.cols * map.tile_w, map.rows * map.tile_h,
                             [&](int x, int y) { arc::tilemap(a.image, map, x + cx, y + cy); });
     }
-    if (p && p->shape) over(layer, sx, sy, p->shape->width, p->shape->height, [&](int x, int y) { figure(*p->shape, x, y); });
-    const bool focused = p && p->button && focus == &a - actors;
-    if (p && p->button && a.width) {
-      const uint32_t color = p->label ? p->label->color : 7;
+    if (p && p->shape && drawn) over(layer, sx, sy, p->shape->width, p->shape->height, [&](int x, int y) { figure(*p->shape, x, y); });
+    const bool button = p && p->button && a.enabled(Button_), focused = button && focus == &a - actors;
+    if (button && a.width) {
+      const uint32_t color = p->text ? p->text->color : 7;
       if (focused) arc::fillRect(sx, sy, a.width, a.height, color);
       else arc::rect(sx, sy, a.width, a.height, color);
     }
     const Clip *clip = p && a.clip >= 0 ? p->clips + a.clip : nullptr;
-    const ArcSprite *image = clip ? (mono ? clip->mono : clip->color) : mono ? a.def->mono : a.def->color;
+    const ArcSprite *image = !drawn ? nullptr : a.skin ? a.skin : clip ? (mono ? clip->mono : clip->color) : mono ? a.def->mono : a.def->color;
     if (image) {
       // Clips of one object may use several sheets; the engine returns the same handle for the same one.
-      const int32_t handle = clip ? arc::image(*image) : a.image ? a.image : arc::image(*image);
+      const int32_t handle = clip && !a.skin ? arc::image(*image) : a.image ? a.image : arc::image(*image);
       a.image = handle;
-      const unsigned frame = clip ? clip->frames[a.step] : a.frame;
+      const unsigned frame = clip && !a.skin ? clip->frames[a.step] : a.frame;
       if (handle > 0) over(layer, sx, sy, image->w, image->h, [&](int x, int y) {
         draw(handle, frame, x + cx, y + cy, a.flip ? ARC_FLIP_X : 0);
       });
     }
-    if (p && p->label) {
-      const Label &l = *p->label;
+    if (p && p->text && a.enabled(Text_)) {
+      const Text &l = *p->text;
       int x = sx, y = sy;
       if (a.width) {
         x += l.align == ARC_ALIGN_CENTER ? a.width / 2 : l.align == ARC_ALIGN_RIGHT ? a.width - 3 : 3;
@@ -1159,15 +1393,17 @@ struct World {
       }
       write(a, x, y, focused && a.width ? 0 : l.color);
     }
-    if (a.def->script && a.def->script->draw) a.def->script->draw(*this, a);
+    run(a, &Behaviour::draw);
   }
   // Everything on the screen, from the lowest order to the highest.
   void picture() {
     clear(mono ? level->background_mono : level->background);
     int order = INT16_MIN;
-    bool deep = space;  // 3D is drawn over what has a lower order than 0
+    // Through a Camera3D the models are drawn, over what is on the screen with a lower order
+    // than 0. Through a flat camera the flat world is, and the 3D driver has nothing to do.
+    bool models = deep;
     for (bool more = true; more; ) {
-      if (deep && order >= 0) { arc::camera(0, 0); engine3->draw(*this); deep = false; }
+      if (models && order >= 0) { arc::camera(0, 0); engine3->draw(*this); models = false; }
       int next = INT16_MAX + 1;
       auto now = [&](int its) {
         if (its > order && its < next) next = its;
@@ -1175,19 +1411,19 @@ struct World {
       };
       for (unsigned i=0; i<capacity; ++i) {
         Actor &a = actors[i];
-        if (!a.alive() || !a.visible || a.place) continue;
-        if (now(a.def->parts && a.def->parts->layer ? a.def->parts->layer->order : 0)) paint(a);
+        if (!a.alive() || !a.visible || a.place || (deep && !a.onScreen())) continue;
+        if (now(a.parts && a.parts->layer ? a.parts->layer->order : 0)) paint(a);
       }
       for (unsigned i=0; particles && i<kParticles; ++i) {
         const Particle &p = particles[i];
-        if (p.left && now(p.order))
+        if (p.left && (p.fixed || !deep) && now(p.order))
           arc::fillRect(p.x / 256 - (p.fixed ? 0 : camera_x), p.y / 256 - (p.fixed ? 0 : camera_y), p.size, p.size, p.color);
       }
       more = next <= INT16_MAX;
       order = next;
     }
     arc::camera(0, 0);
-    if (deep) engine3->draw(*this);
+    if (models) engine3->draw(*this);
     if (level->fade) shutter(pending >= 0 ? closing : opening);
   }
   // Covers `ms` of level->fade: all of the screen at the end.
@@ -1203,6 +1439,7 @@ struct World {
       arc::fillRect(0, h - half, w, half, level->fade_color);
     }
   }
+  bool touchable(const Actor &a) const { return runs(a) && !a.place && a.width && a.height && !a.onScreen() && a.enabled(Box_); }
   void frame(uint32_t dt, uint16_t pressed, bool mono_panel) {
     elapsed = dt;
     mono = mono_panel;
@@ -1218,33 +1455,29 @@ struct World {
     navigate(pressed);
     for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
-      if (a.alive() && a.def->script && a.def->script->update) a.def->script->update(*this, a);
+      if (pressed && runs(a)) fire(a, On::Button, nullptr, pressed);
+      if (runs(a)) run(a, &Behaviour::update);
     }
     travel();
     for (unsigned i=0; i<capacity; ++i) {
-      actors[i].touched = actors[i].touching;
-      actors[i].touching = false;
-    }
-    for (unsigned i=0; i<capacity; ++i) {
       Actor &a = actors[i];
-      if (!a.alive() || !a.width || !a.height || a.onScreen()) continue;
+      if (!touchable(a)) continue;
       for (unsigned j=i+1; j<capacity && a.alive(); ++j) {
         Actor &b = actors[j];
-        if (!b.alive() || !b.width || !b.height || b.onScreen()) continue;
+        if (!touchable(b)) continue;
         if (int64_t(a.x)+a.width <= b.x || int64_t(b.x)+b.width <= a.x ||
             int64_t(a.y)+a.height <= b.y || int64_t(b.y)+b.height <= a.y) continue;
         meet(a, b);
-        if (a.alive() && b.alive()) meet(b, a);
+        if (b.alive()) meet(b, a);  // also when `a` has just removed itself
       }
     }
     if (space) engine3->step(*this);
-    for (unsigned i=0; i<level->count; ++i)
-      if (actors[i].alive() && actors[i].def->parts && actors[i].def->parts->exit) leaveBy(actors[i], pressed);
-    look();
+    part();
+    follow();
     for (unsigned i=0; i<capacity; ++i)
-      if (actors[i].alive()) grow(actors[i]);
+      if (runs(actors[i])) grow(actors[i]);
     for (unsigned i=0; i<capacity; ++i)
-      if (actors[i].alive()) advance(actors[i]);
+      if (runs(actors[i])) advance(actors[i]);
     fly();
     for (unsigned i=0; i<capacity; ++i)
       if (actors[i].art && turns(actors[i])) redraw(actors[i]);
@@ -1252,10 +1485,6 @@ struct World {
     endFrame();
     for (unsigned i=0; i<capacity; ++i)
       if (actors[i].removed) destroy(actors[i]);
-    for (unsigned i=0; i<level->buttons && pending<0; ++i) {
-      const auto &r = level->routes[i];
-      if (pressed & r.button) enter(r.target, -1, 0);
-    }
   }
 };
 } // namespace arc::scene

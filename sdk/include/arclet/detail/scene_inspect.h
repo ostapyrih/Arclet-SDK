@@ -40,8 +40,7 @@ inline void change(World &w) {
     else if (!strcmp(name, "@y")) a.y = a.last_y = value;
     else if (!strcmp(name, "@state")) a.state = value;
     else if (!strcmp(name, "@visible")) a.visible = value;
-    else for (unsigned i=0; i<a.def->count; ++i)
-      if (!strcmp(name, a.def->fields[i].name)) const_cast<Field *>(a.def->fields)[i].value = value;
+    else a.set(name, value);
   }
 }
 
@@ -52,7 +51,8 @@ inline void inspect(World &w) {
   auto add = [&](const char *format, auto... values) {
     if (n < sizeof text) n += unsigned(snprintf(text + n, sizeof text - n, format, values...));
   };
-  add("{\"scene\":\"%s\",\"carry\":%d,\"camera\":[%d,%d],\"numbers\":{", w.level->id, int(w.carry), w.camera_x, w.camera_y);
+  add("{\"scene\":\"%s\",\"carry\":%d,\"camera\":[%d,%d],\"eye\":\"%s\",\"deep\":%s,\"numbers\":{", w.level->id, int(w.carry), w.camera_x, w.camera_y,
+      w.camera >= 0 && w.actors[w.camera].def ? w.actors[w.camera].def->id : "", w.deep ? "true" : "false");
   for (unsigned i=0; i<w.named; ++i) add("%s\"%s\":%d", i ? "," : "", w.names[i].name, int(w.numbers[i]));
   add("%s", "},\"objects\":[");
   bool first = true;
@@ -63,17 +63,21 @@ inline void inspect(World &w) {
         int(a.place ? a.place->x : a.x), int(a.place ? a.place->y : a.y), int(a.state), a.visible ? "true" : "false", i >= w.level->count ? "true" : "false");
     first = false;
     if (a.place) add(",\"z\":%d,\"yaw\":%d,\"pitch\":%d,\"roll\":%d", int(a.place->z), a.place->yaw, a.place->pitch, a.place->roll);
-    if (a.clip >= 0) add(",\"clip\":\"%s\",\"frame\":%u", a.def->parts->clips[a.clip].name, unsigned(a.step));
+    if (a.clip >= 0) add(",\"clip\":\"%s\",\"frame\":%u", a.parts->clips[a.clip].name, unsigned(a.step));
     if (a.def->count) {
       bool more = false;
       add(",\"values\":{");
-      for (unsigned j=0; j<a.def->count; ++j) {
-        const Field &f = a.def->fields[j];
-        if (f.kind != Kind::Int && f.kind != Kind::Bool) continue;
-        add("%s\"%s\":", more ? "," : "", f.name);
-        if (f.kind == Kind::Bool) add("%s", f.value ? "true" : "false");
-        else add("%d", int(f.value));
-        more = true;
+      for (unsigned j=0, at=0; j<a.def->count; ++j) {
+        for (unsigned k=0; k<a.def->scripts[j].count; ++k, ++at) {
+          const Field &f = a.def->scripts[j].fields[k];
+          // Two scripts may use one name: the first is shown, and it is the one set() changes.
+          if ((f.kind != Kind::Int && f.kind != Kind::Bool) || a.field(f.name, f.kind) != &f) continue;
+          const int32_t value = a.own ? a.own[at] : f.value;
+          add("%s\"%s\":", more ? "," : "", f.name);
+          if (f.kind == Kind::Bool) add("%s", value ? "true" : "false");
+          else add("%d", int(value));
+          more = true;
+        }
       }
       add("%s", "}");
     }

@@ -10,48 +10,66 @@ import arcasset  # noqa: E402
 import obj3d  # noqa: E402
 
 NAME = "[a-zA-Z_][a-zA-Z_0-9-]*"
+# What a component may be switched off as, in Component of scene.h.
+PARTS = {"Sprite": "Look_", "Animation": "Look_", "Tiles": "Look_", "Shape": "Look_", "Model": "Look_", "Box": "Box_", "Box3D": "Box_",
+         "Body": "Body_", "Path": "Path_", "Spin": "Spin_", "Text": "Text_", "Button": "Button_", "Particles": "Particles_",
+         "Event": "Events_", "Script": "Scripts_"}
+# These may be off from the start.
+OFF = tuple(name for name in PARTS if name not in ("Particles", "Event"))
 BUTTONS = ("a", "b", "up", "down", "left", "right")
 ANCHORS = ("top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right")
 WHEN = ("still", "moving", "rising", "falling")
-EVENTS = ("start", "touch", "remove", "press")
+# When an Event happens and what it does, with the fields each of them needs.
+ON = {"start": (), "touch": ("tag",), "leave": ("tag",), "press": (), "remove": (), "button": ("button",), "every": ("time",),
+      "after": ("time",), "number": ("value",), "outside": (), "wall": ()}
+DO = {"spawn": ("prefab", "x", "y"), "remove": (), "show": (), "hide": (), "wake": (), "sleep": (), "enable": ("component",),
+      "disable": ("component",), "add": ("value", "amount"), "set": ("value", "amount"),
+      "play": ("asset", "volume", "pan", "repeat"), "stop": ("asset",), "burst": (), "camera": (), "call": ("name",)}
+WHO = ("self", "other", "object")
 ALIGN = ("left", "center", "right")
 GRAPHIC = ("sprite", "image")
 # Asset types a studio.json/assets entry may name.
 BOUND = (*GRAPHIC, "sample", "song", "strings", "model")
 # Fields of a script that name an asset, and what they may name.
 FIELD_ASSETS = {"sprite": GRAPHIC, "sound": ("sample",), "music": ("song",)}
-KINDS = ("int", "bool", "object", *FIELD_ASSETS, "scene", "prefab")
+KINDS = ("int", "bool", "object", *FIELD_ASSETS, "scene", "prefab", "spot")
 COMPONENTS = {
     "Position2D": {"x", "y"}, "Sprite": {"asset", "frame", "flip"}, "Script": {"source", "values"},
-    "Transition": {"button", "target"}, "Tiles": {"asset", "rows", "solid", "through", "moving", "changes"},
-    "Box": {"width", "height", "solid", "through", "tag", "touches"}, "Entry": {"object"},
-    "Exit": {"target", "entry", "object", "button"}, "Camera": {"object", "smooth", "free_x", "free_y"}, "Screen": {"anchor"},
-    "Animation": {"clips", "flip"}, "Sound": {"event", "asset", "action", "volume", "pan", "repeat"},
+    "Tiles": {"asset", "rows", "solid", "through", "moving", "changes"},
+    "Box": {"width", "height", "solid", "through", "tag", "touches"},
+    "Camera": {"object", "smooth", "free_x", "free_y", "first"}, "Screen": {"anchor"},
+    "Animation": {"clips", "flip"},
     "Text": {"text", "strings", "color", "align", "object"}, "Button": {"target", "first"},
     "Layer": {"order", "move_x", "move_y", "repeat_x", "repeat_y"},
     "Shape": {"form", "width", "height", "fill", "color", "mono"},
-    "Particles": {"event", "count", "life", "speed", "direction", "spread", "gravity", "size", "color"},
+    "Particles": {"always", "count", "life", "speed", "direction", "spread", "gravity", "size", "color"},
     "Background": {"color", "mono"}, "Fade": {"style", "time", "color"},
     "Body": {"speed_x", "speed_y", "gravity", "fall", "bounce", "turn", "ledges", "face"},
-    "Path": {"x", "y", "time", "wait", "way"}, "Life": {"time", "outside", "wall", "touch"},
-    "Count": {"event", "value", "action", "amount"}, "Condition": {"value", "test", "amount"},
-    "Spawner": {"event", "prefab", "every", "x", "y"},
+    "Path": {"x", "y", "time", "wait", "way"},
+    "Event": {"when", "tag", "button", "time", "value", "test", "amount", "do"},
     "Position3D": {"x", "y", "z", "yaw", "pitch", "roll"}, "Model": {"asset", "scale", "shadow"},
     "Box3D": {"width", "height", "depth", "x", "y", "z", "solid", "tag", "touches"}, "Spin": {"yaw", "pitch", "roll"},
-    "Camera3D": {"object", "turn", "smooth", "horizon"},
+    "Camera3D": {"object", "turn", "smooth", "horizon", "first"},
     "Light3D": {"yaw", "pitch", "intensity", "ambient", "shadow", "strength", "floor"},
 }
+for _name in OFF:
+    COMPONENTS[_name].add("enabled")
+ACT = {"do", "who", "object", *(k for need in DO.values() for k in need)}
 WAYS = ("back", "loop", "once")
 TESTS = {"at-least": "Least", "less": "Less", "equal": "Equal"}
-SEVERAL = ("Sound", "Transition", "Particles", "Count", "Condition", "Spawner")
+SEVERAL = ("Script", "Particles", "Event")
 FORMS = {"rect": "Rect", "circle": "Circle", "line": "Line", "line-up": "Rise"}
-EMIT = (*EVENTS, "always", "script")
 CLIP = {"name", "asset", "frames", "ms", "loop", "when", "next", "sound"}
 # Fields that may be left out, and what they are then.
-DEFAULTS = {"Script": {"values": {}}, "Sprite": {"frame": 0, "flip": False}, "Animation": {"flip": False}, "Sound": {"action": "play", "volume": 12, "pan": 0, "repeat": False},
+DEFAULTS = {"Script": {"values": {}}, "Sprite": {"frame": 0, "flip": False}, "Animation": {"flip": False},
             "Tiles": {"through": [], "moving": [], "changes": False}, "Box": {"through": False, "tag": "", "touches": ""},
-            "Camera": {"smooth": 0, "free_x": 0, "free_y": 0}}
-SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade", "Camera3D", "Light3D")
+            "Camera": {"smooth": 0, "free_x": 0, "free_y": 0, "first": False}, "Camera3D": {"first": False},
+            "Event": {"tag": "", "button": None, "time": 1000, "value": None, "test": "at-least", "amount": 1}}
+for _name in OFF:
+    DEFAULTS.setdefault(_name, {})["enabled"] = True
+ACT_DEFAULTS = {"who": "self", "object": None, "prefab": None, "x": 0, "y": 0, "component": None, "value": None, "amount": 1,
+                "asset": None, "volume": 12, "pan": 0, "repeat": False, "name": None}
+SCENE_ONLY = ("Camera", "Background", "Fade", "Camera3D", "Light3D")
 IN_SPACE = ("Position3D", "Model", "Box3D", "Spin", "Camera3D")
 # What an object in 3D cannot have: these draw or move on the flat screen.
 FLAT = ("Position2D", "Sprite", "Animation", "Tiles", "Shape", "Layer", "Particles", "Box", "Body", "Path", "Camera", "Screen", "Text", "Button")
@@ -205,10 +223,6 @@ def shape(c, kind):
     c, ok = {**DEFAULTS.get(name, {}), **c}, True
     if name == "Position2D":
         ok = type(c["x"]) is int and type(c["y"]) is int
-    elif name == "Transition":
-        ok = c["button"] in BUTTONS
-    elif name == "Exit":
-        ok = c["button"] is None or c["button"] in BUTTONS
     elif name == "Tiles":
         ok = (isinstance(c["rows"], list) and all(isinstance(r, str) for r in c["rows"])
               and all(isinstance(c[k], list) and all(whole(n, 0, 254) for n in c[k]) for k in ("solid", "through"))
@@ -219,22 +233,28 @@ def shape(c, kind):
         ok = whole(c["width"], 1, 32767) and whole(c["height"], 1, 32767) and all(type(c[k]) is bool for k in ("solid", "through"))
         ok = ok and all(isinstance(c[k], str) and re.fullmatch(f"({NAME})?", c[k]) for k in ("tag", "touches"))
     elif name == "Camera":
-        ok = whole(c["smooth"], 0, 2000) and whole(c["free_x"], 0, 4096) and whole(c["free_y"], 0, 4096)
+        ok = whole(c["smooth"], 0, 2000) and whole(c["free_x"], 0, 4096) and whole(c["free_y"], 0, 4096) and type(c["first"]) is bool
     elif name == "Body":
         ok = (whole(c["speed_x"], -2000, 2000) and whole(c["speed_y"], -2000, 2000) and whole(c["gravity"], -4000, 4000)
               and whole(c["fall"], 0, 2000) and whole(c["bounce"], 0, 100) and all(type(c[k]) is bool for k in ("turn", "ledges", "face")))
     elif name == "Path":
         ok = (type(c["x"]) is int and type(c["y"]) is int and whole(c["x"], -32768, 32767) and whole(c["y"], -32768, 32767)
               and whole(c["time"], 50, 60000) and whole(c["wait"], 0, 60000) and c["way"] in WAYS)
-    elif name == "Life":
-        ok = whole(c["time"], 0, 60000) and all(type(c[k]) is bool for k in ("outside", "wall", "touch"))
-    elif name == "Count":
-        ok = c["event"] in EVENTS and c["action"] in ("add", "set") and whole(c["amount"], -2147483648, 2147483647)
-    elif name == "Condition":
-        ok = c["test"] in TESTS and whole(c["amount"], -2147483648, 2147483647)
-    elif name == "Spawner":
-        ok = (c["event"] in (*EVENTS, "every") and whole(c["every"], 50, 60000)
-              and whole(c["x"], -32768, 32767) and whole(c["y"], -32768, 32767))
+    elif name == "Event":
+        ok = (c["when"] in ON and c["test"] in TESTS and whole(c["amount"], -2147483648, 2147483647) and whole(c["time"], 50, 60000)
+              and (c["button"] in BUTTONS if c["when"] == "button" else True) and (c["value"] is not None or c["when"] != "number")
+              and isinstance(c["tag"], str) and re.fullmatch(f"({NAME})?", c["tag"]) and isinstance(c["do"], list) and 0 < len(c["do"]) <= 32)
+        for a in c["do"] if ok else ():
+            require(isinstance(a, dict) and a.get("do") in DO and set(a) <= ACT, f"{at}: invalid action")
+            a = {**ACT_DEFAULTS, **a}
+            missing = [k for k in DO[a["do"]] if a[k] is None]
+            require(not missing, f"{at}: {a['do']} needs {', '.join(missing)}")
+            require(a["who"] in WHO and (a["who"] != "object" or a["object"] is not None), f"{at}: {a['do']} needs an object")
+            require(a["who"] != "other" or c["when"] in ("touch", "leave"), f"{at}: only a touch has another object")
+            require(whole(a["x"], -32768, 32767) and whole(a["y"], -32768, 32767) and whole(a["amount"], -2147483648, 2147483647)
+                    and whole(a["volume"], 0, 15) and whole(a["pan"], -100, 100) and type(a["repeat"]) is bool
+                    and (a["component"] is None or a["component"] in PARTS)
+                    and (a["name"] is None or isinstance(a["name"], str) and re.fullmatch(NAME, a["name"])), f"{at}: invalid {a['do']}")
     elif name == "Position3D":
         ok = all(whole(c[k], -32768, 32767) for k in "xyz") and all(whole(c[k], -360, 360) for k in ("yaw", "pitch", "roll"))
     elif name == "Model":
@@ -245,7 +265,7 @@ def shape(c, kind):
     elif name == "Spin":
         ok = all(whole(c[k], -3600, 3600) for k in ("yaw", "pitch", "roll"))
     elif name == "Camera3D":
-        ok = type(c["turn"]) is bool and whole(c["smooth"], 0, 2000) and whole(c["horizon"], 0, 119)
+        ok = type(c["turn"]) is bool and whole(c["smooth"], 0, 2000) and whole(c["horizon"], 0, 119) and type(c["first"]) is bool
     elif name == "Light3D":
         ok = (whole(c["yaw"], -360, 360) and whole(c["pitch"], -90, 90) and all(whole(c[k], 0, 255) for k in ("intensity", "ambient", "strength"))
               and c["shadow"] in SHADES and whole(c["floor"], -32768, 32767))
@@ -253,9 +273,6 @@ def shape(c, kind):
         ok = c["anchor"] in ANCHORS
     elif name == "Sprite":
         ok = whole(c["frame"], 0, 65535) and type(c["flip"]) is bool
-    elif name == "Sound":
-        ok = (c["event"] in EVENTS and c["action"] in ("play", "stop") and whole(c["volume"], 0, 15)
-              and whole(c["pan"], -100, 100) and type(c["repeat"]) is bool)
     elif name == "Text":
         ok = isinstance(c["text"], str) and whole(c["color"], 0, 254) and c["align"] in ALIGN
     elif name == "Button":
@@ -267,7 +284,7 @@ def shape(c, kind):
         ok = (c["form"] in FORMS and whole(c["width"], 1, 4096) and whole(c["height"], 1, 4096)
               and type(c["fill"]) is bool and whole(c["color"], 0, 254) and whole(c["mono"], 0, 254))
     elif name == "Particles":
-        ok = (c["event"] in EMIT and whole(c["count"], 1, 64) and whole(c["life"], 10, 10000) and whole(c["speed"], 0, 1000)
+        ok = (type(c["always"]) is bool and whole(c["count"], 1, 64) and whole(c["life"], 10, 10000) and whole(c["speed"], 0, 1000)
               and whole(c["direction"], 0, 359) and whole(c["spread"], 0, 360) and whole(c["gravity"], -2000, 2000)
               and whole(c["size"], 1, 16) and whole(c["color"], 0, 254))
     elif name == "Background":
@@ -283,6 +300,8 @@ def shape(c, kind):
             and all(whole(f, 0, 65535) for f in clip["frames"]) and whole(clip["ms"], 1, 60000)
             and type(clip["loop"]) is bool and (clip["when"] is None or clip["when"] in WHEN)
             and (clip["next"] is None or clip["next"] in names) for clip in c["clips"])
+    if name in OFF:
+        ok = ok and type(c["enabled"]) is bool
     require(ok, f"{at}: invalid {name}")
 
 
@@ -367,10 +386,10 @@ class Scene:
     def __init__(self, number, doc, rows, slots, order, scripts, assets, game):
         self.number, self.doc, self.rows, self.slots, self.game = number, doc, rows, slots, game
         self.order, self.scripts, self.assets = order, scripts, assets
-        self.source, self.routes = [], {}
-        self.camera, self.view, self.width, self.height = -1, (0, 0, 0), 0, 0
+        self.source, self.cameras = [], []
+        self.width, self.height = 0, 0
         self.background, self.fade, self.particles = None, None, False
-        self.eye, self.sun, self.models, self.deep = None, None, [], False
+        self.sun, self.models, self.deep, self.eye = None, [], False, False
         self.buttons = set()
 
     def target(self, ident, at):
@@ -407,6 +426,12 @@ class Scene:
             elif kind == "prefab":
                 more = "" if value is None else "," + self.game.prefab(value, where)
                 value = 0
+            elif kind == "spot":
+                if value is not None:
+                    home = [ident for ident, found in self.game.slots.items() if value in found]
+                    require(home and "." not in value, f"{where}: unknown object {value}")
+                    more = "," + self.game.spot(home[0], self.game.rows[home[0]][self.game.slots[home[0]][value]].id)
+                value = 0
             elif kind == "sprite":
                 more = "" if value is None else "," + ",".join(self.assets.pair(value, where))
                 value = 0
@@ -418,8 +443,8 @@ class Scene:
                         f"{where}: expected {kind}")
             rows.append(f'{{"{key}",{int(value)},Kind::{kind.title()}{more}}}')
         if rows:
-            self.source.append(f"SCENE_VALUES Field {name}[] = {{" + ",".join(rows) + "};")
-        return "&game_scripts::" + spec["type"], name if rows else "nullptr", len(rows)
+            self.array("Field", name, rows)
+        return f"{{&game_scripts::{spec['type']},{name if rows else 'nullptr'},{len(rows)}}}"
 
     def tiles(self, c, x, y, anchor, name):
         at = c["id"]
@@ -471,7 +496,7 @@ class Scene:
             table = load(local(self.assets.root, self.assets.root / entry["file"]))["en"]
             require(c["text"] in table, f"{at}: no text {c['text']} in {entry['file']}")
             strings, key, words = "&" + entry["name"], list(table).index(c["text"]), "nullptr"
-        self.source.append(f"const Label {name} = {{{words},{strings},{key},{c['color']},{ALIGN.index(c['align'])},"
+        self.source.append(f"const Text {name} = {{{words},{strings},{key},{c['color']},{ALIGN.index(c['align'])},"
                            f"{self.slot(c, 'object', at)}}};")
         return "&" + name
 
@@ -487,21 +512,20 @@ class Scene:
         one = lambda name: by[name][0] if name in by else None
         full = lambda c: {**DEFAULTS.get(c["type"], {}), **c.data}
         frame, flip = 0, False
-        script = color = mono = fields = "nullptr"
-        count, parts = 0, {}
-        for c in by.get("Transition", []):
-            b = c["button"]
-            require(b not in self.routes, f"{ident}: button {b} has a transition already")
-            self.routes[b] = self.target(c["target"], ident)
-            self.buttons.add(b)
+        script = color = mono = "nullptr"
+        parts = {}
+        off = {PARTS[c["type"]] for c in row.parts if c["type"] in OFF and c["type"] != "Script" and not full(c)["enabled"]}
         if c := one("Sprite"):
             color, mono = self.assets.pair(c["asset"], ident)
             frame, flip = full(c)["frame"], full(c)["flip"]
             entry = self.assets(c["asset"], GRAPHIC, ident)
             require(frame < (frames(self.assets.root, entry)[2] if entry["type"] == "sprite" else 1),
                     f"{ident}: a frame the sprite does not have")
-        if c := one("Script"):
-            script, fields, count = self.fields(c, f"fields_{i}_{j}")
+        if found := by.get("Script"):
+            require(len(found) <= 8, f"{ident}: at most 8 scripts")
+            require(len({c["source"] for c in found}) == len(found), f"{ident}: the same script twice")
+            script = self.array("Script", f"scripts_{i}_{j}", [self.fields(c, f"fields_{i}_{j}_{k}") for k, c in enumerate(found)])
+            off |= {f"1u<<{16 + k}" for k, c in enumerate(found) if not full(c)["enabled"]}
         if row.space is not None or any(name in by for name in IN_SPACE):
             parts["space"] = self.space(by, row, f"space_{i}_{j}")
         if c := one("Light3D"):
@@ -524,7 +548,7 @@ class Scene:
         if "Particles" in by:
             self.particles = True
             parts["bursts"] = self.array("Burst", f"bursts_{i}_{j}", (
-                f"{{Emit::{c['event'].title()},{c['count']},{c['size']},{c['color']},{c['life']},{c['speed']},"
+                f"{{{flag(c['always'])},{c['count']},{c['size']},{c['color']},{c['life']},{c['speed']},"
                 f"{c['direction']},{c['spread']},{c['gravity']}}}" for c in by["Particles"]))
             parts["burst_count"] = len(by["Particles"])
         if c := one("Background"):
@@ -533,36 +557,13 @@ class Scene:
         if c := one("Fade"):
             require(self.fade is None, f"{ident}: one Fade per scene")
             self.fade = c
-        if "Sound" in by:
-            rows = []
-            for c in by["Sound"]:
-                c = full(c)
-                asset = self.assets(c["asset"], ("sample", "song"), ident)
-                pair = f"nullptr,&{asset['name']}" if asset["type"] == "song" else f"&{asset['name']},nullptr"
-                rows.append(f"{{Event::{c['event'].title()},{pair},{c['volume']},{c['pan']},"
-                            f"{flag(c['repeat'])},{flag(c['action'] == 'stop')}}}")
-            parts["cues"], parts["cue_count"] = self.array("Cue", f"cues_{i}_{j}", rows), len(rows)
         if c := one("Text"):
-            parts["label"] = self.label(c, f"label_{i}_{j}")
+            parts["text"] = self.label(c, f"text_{i}_{j}")
         if c := one("Button"):
             target = -1 if c["target"] is None else self.target(c["target"], ident)
             self.source.append(f"const Button button_{i}_{j} = {{{target},{flag(c['first'])}}};")
             parts["button"] = f"&button_{i}_{j}"
             self.buttons.update(("a", "up", "down", "left", "right"))
-        if c := one("Exit"):
-            require(box["width"] or "Box3D" in by, f"{ident}: Exit needs a Box")
-            target, entry = self.target(c["target"], ident), -1
-            if c["entry"] is not None:
-                slots = self.slots[c["target"]]
-                require(isinstance(c["entry"], str) and c["entry"] in slots, f"{ident}: unknown entry {c['entry']}")
-                entry = slots[c["entry"]]
-            button = "0" if c["button"] is None else "ARC_BTN_" + c["button"].upper()
-            if c["button"]:
-                self.buttons.add(c["button"])
-            self.source.append(f"const Exit exit_{i}_{j} = {{{target},{button},{entry},{self.slot(c, 'object', ident)}}};")
-            parts["exit"] = f"&exit_{i}_{j}"
-        if c := one("Entry"):
-            parts["arrives"] = self.slot(c, "object", ident)
         for key in ("solid", "through"):
             if box[key]:
                 parts[key] = "true"
@@ -580,35 +581,73 @@ class Scene:
             require("Body" not in by, f"{ident}: only one of Body and Path")
             self.source.append(f"const Path path_{i}_{j} = {{{c['x']},{c['y']},{c['time']},{c['wait']},Way::{c['way'].title()}}};")
             parts["path"] = f"&path_{i}_{j}"
-        if c := one("Life"):
-            self.source.append(f"const Life life_{i}_{j} = {{{c['time']},{flag(c['outside'])},{flag(c['wall'])},{flag(c['touch'])}}};")
-            parts["life"] = f"&life_{i}_{j}"
-        for name, key, kind, row_of in (
-                ("Count", "counts", "Count", lambda c: f"{{Event::{c['event'].title()},{self.game.value(c['value'], ident)},"
-                                                       f"{flag(c['action'] == 'set')},{number(c['amount'])}}}"),
-                ("Condition", "conditions", "Condition", lambda c: f"{{{self.game.value(c['value'], ident)},Test::{TESTS[c['test']]},{number(c['amount'])}}}"),
-                ("Spawner", "spawners", "Spawner", lambda c: f"{{Birth::{c['event'].title()},{self.game.prefab(c['prefab'], ident)},"
-                                                             f"{c['every']},{c['x']},{c['y']}}}")):
-            if name in by:
-                parts[key] = self.array(kind, f"{key}_{i}_{j}", [row_of(c) for c in by[name]])
-                parts[key[:-1] + "_count"] = len(by[name])
+        if "Event" in by:
+            require(len(by["Event"]) <= 16, f"{ident}: at most 16 events")
+            parts["events"] = self.array("Event", f"events_{i}_{j}", [
+                self.event(c, by, f"acts_{i}_{j}_{k}") for k, c in enumerate(by["Event"])])
+            parts["event_count"] = len(by["Event"])
         if c := one("Camera"):
-            require(self.camera < 0, f"{ident}: one Camera per scene")
-            self.camera = self.slot(c, "object", ident)
-            self.view = tuple(full(c)[k] for k in ("smooth", "free_x", "free_y"))
+            v = full(c)
+            self.source.append(f"const Camera camera_{i}_{j} = {{{-1 if c['object'] is None else self.slot(c, 'object', ident)},"
+                               f"{v['smooth']},{v['free_x']},{v['free_y']}}};")
+            parts["camera"] = f"&camera_{i}_{j}"
+            self.cameras.append((self.slot_of(row), v["first"]))
         table = "nullptr"
         if parts:
-            defaults = dict(tiles="nullptr", clips="nullptr", cues="nullptr", label="nullptr", button="nullptr",
-                            exit="nullptr", clip_count=0, cue_count=0, solid="false", arrives=-1, layer="nullptr", shape="nullptr",
-                            bursts="nullptr", burst_count=0, through="false", tag="nullptr", touches="nullptr",
-                            body="nullptr", path="nullptr", life="nullptr", counts="nullptr", conditions="nullptr", spawners="nullptr",
-                            count_count=0, condition_count=0, spawner_count=0, space="nullptr")
+            defaults = dict(tiles="nullptr", clips="nullptr", text="nullptr", button="nullptr", layer="nullptr", shape="nullptr",
+                            bursts="nullptr", body="nullptr", path="nullptr", events="nullptr", camera="nullptr", space="nullptr",
+                            tag="nullptr", touches="nullptr", clip_count=0, burst_count=0, event_count=0, solid="false", through="false")
             self.source.append(f"const Parts parts_{i}_{j} = {{" + ",".join(str(v) for v in {**defaults, **parts}.values()) + "};")
             table = f"&parts_{i}_{j}"
-        more = f",{frame},{flag(flip)}" if frame or flip else ""
+        off = "|".join(sorted(off)) or "0"
+        more = f",{off},{frame},{flag(flip)}" if off != "0" or frame or flip else ""
         place = 0 if anchor is None else 1 + ANCHORS.index(anchor)
-        return (f'{{"{ident}",{script},{fields},{color},{mono},{table},{x},{y},{box["width"]},{box["height"]},'
-                f"{count},{place},{flag(visible)}{more}}}")
+        return (f'{{"{ident}",{script},{color},{mono},{table},{x},{y},{box["width"]},{box["height"]},'
+                f"{len(by.get('Script', ()))},{place},{flag(visible)}{more}}}")
+
+    def event(self, c, by, name):
+        """One row of an object's events, and the list of what it does."""
+        at, e = c["id"], {**DEFAULTS["Event"], **c.data}
+        if e["when"] == "press":
+            require("Button" in by, f"{at}: a press needs a Button")
+        if e["when"] in ("touch", "leave"):
+            require("Box" in by or "Box3D" in by, f"{at}: a touch needs a Box")
+        if e["when"] == "wall":
+            require("Body" in by, f"{at}: a wall needs a Body")
+        if e["when"] == "button":
+            self.buttons.add(e["button"])
+        rows = []
+        for a in e["do"]:
+            a = {**ACT_DEFAULTS, **a}
+            do, what, amount, x, y, data, slot = a["do"], a["do"].title(), 0, 0, 0, "nullptr", -1
+            if a["who"] == "object":
+                slot = self.slot(Part({"type": "Event", "object": a["object"]}, c.where("do")), "object", at)
+            own = {p["type"] for p in self.rows[slot].parts} if slot >= 0 else set(by)
+            sure = a["who"] != "other"
+            if do == "spawn":
+                data, x, y = self.game.prefab(a["prefab"], at), a["x"], a["y"]
+            elif do in ("add", "set"):
+                amount, x = number(a["amount"]), self.game.value(a["value"], at)
+            elif do in ("enable", "disable"):
+                require(not sure or a["component"] in own, f"{at}: {do}: the object has no {a['component']}")
+                amount = PARTS[a["component"]]
+            elif do in ("play", "stop"):
+                asset = self.assets(a["asset"], ("sample", "song"), at)
+                data, what = "&" + asset["name"], ("Stop" if do == "stop" else "") + ("Music" if asset["type"] == "song" else "Sound")
+                if do == "play":
+                    amount, x, y = a["volume"], a["pan"], int(a["repeat"])
+            elif do == "burst":
+                require(not sure or "Particles" in own, f"{at}: burst: the object has no Particles")
+            elif do == "camera":
+                require(not sure or own & {"Camera", "Camera3D"}, f"{at}: camera: the object has no Camera")
+            elif do == "call":
+                require(not sure or "Script" in own, f"{at}: call: the object has no Script")
+                data = text(a["name"])
+            rows.append(f"{{Do::{what},Who::{a['who'].title()},{slot},{amount},{x},{y},{data}}}")
+        value = -1 if e["value"] is None else self.game.value(e["value"], at)
+        button = "0" if e["when"] != "button" else "ARC_BTN_" + e["button"].upper()
+        return (f"{{On::{e['when'].title()},{len(rows)},Test::{TESTS[e['test']]},{value},{number(e['amount'])},{e['time']},{button},"
+                f"{text(e['tag']) if e['tag'] else 'nullptr'},{self.array('Act', name, rows)}}}")
 
     def space(self, by, row, name):
         """An object in 3D."""
@@ -618,7 +657,7 @@ class Scene:
         require(row.space is not None, f"{at}: {', '.join(c for c in by if c in IN_SPACE)} needs a Position3D")
         self.deep = True
         model = box = "nullptr"
-        shadow, spin = "true", (0, 0, 0)
+        camera, shadow, spin = "nullptr", "true", (0, 0, 0)
         if "Model" in by:
             c = by["Model"][0]
             model = "&" + self.game.model(self.assets(c["asset"], ("model",), at), c["scale"])
@@ -633,11 +672,13 @@ class Scene:
         if "Spin" in by:
             spin = tuple(by["Spin"][0][k] for k in ("yaw", "pitch", "roll"))
         if "Camera3D" in by:
-            require(self.eye is None, f"{at}: one Camera3D per scene")
             c = by["Camera3D"][0]
-            self.eye = self.slot_of(row), self.slot(c, "object", at), c
+            self.source.append(f"const Camera3 {name}_camera = {{{self.slot(c, 'object', at)},{c['smooth']},{flag(c['turn'])},{c['horizon']}}};")
+            camera = f"&{name}_camera"
+            self.cameras.append((self.slot_of(row), {**DEFAULTS["Camera3D"], **c.data}["first"]))
+            self.eye = True
         self.source.append(f"const Space {name} = {{{{{','.join(map(str, row.space))},{{}}}},{model},{box},"
-                           f"{{{','.join(map(str, spin))}}},{shadow}}};")
+                           f"{{{','.join(map(str, spin))}}},{shadow},{camera}}};")
         return "&" + name
 
     def slot_of(self, row):
@@ -659,28 +700,27 @@ class Scene:
         lists = []
         for kind, key, found in (("arc::r3d::Model *const", "models", models), ("arc::r3d::Texture *const", "textures", textures)):
             lists.append(self.array(kind, f"{key}_{i}", found) if found else "nullptr")
-        slot, follow, eye = self.eye
         back = self.assets.palette_colors
         clear = back[self.background[0]] if self.background and self.background[0] < len(back) else back[0]
-        self.source.append(f"const Depth depth_{i} = {{{lists[0]},{lists[1]},{len(models)},{len(textures)},{slot},{follow},"
-                           f"{eye['smooth']},{flag(eye['turn'])},{eye['horizon']},{{{{{sun[0]},{sun[1]},{sun[2]}}},{c['intensity']},{c['ambient']}}},"
+        self.source.append(f"const Depth depth_{i} = {{{lists[0]},{lists[1]},{len(models)},{len(textures)},"
+                           f"{{{{{sun[0]},{sun[1]},{sun[2]}}},{c['intensity']},{c['ambient']}}},"
                            f"Shade3::{c['shadow'].title()},{c['strength']},{c['floor']},{clear}}};")
         return f"&depth_{i}"
 
     def compile(self, actors):
         i = self.number
         table = self.array("Definition", f"objects_{i}", ("\n" + a for a in actors)) if actors else "nullptr"
-        route = "nullptr"
-        if self.routes:
-            route = self.array("Route", f"routes_{i}", (f"{{ARC_BTN_{b.upper()},{t}}}" for b, t in self.routes.items()))
+        chosen = [slot for slot, first in self.cameras if first]
+        require(len(chosen) <= 1, f"{self.doc['id']}: only one camera is the first")
+        camera = (chosen or [slot for slot, _ in self.cameras] or [-1])[0]
         require(self.width <= 32767 and self.height <= 32767, f"{self.doc['id']}: larger than 32767 pixels")
         fade = self.fade or dict(time=0, color=0, style="")
         more = (f",{','.join(map(str, self.background or (0, 0)))},{flag(self.particles or self.game.particles)}"
-                f",{fade['time']},{fade['color']},{flag(fade['style'] == 'blinds')},{','.join(map(str, self.view))}")
+                f",{fade['time']},{fade['color']},{flag(fade['style'] == 'blinds')}")
         if self.deep:
             more += "," + self.depth()
-        return (f'{{"{self.doc["id"]}",{table},{route},{len(actors)},{len(self.routes)},'
-                f"{self.camera},{self.width},{self.height}{more}}}")
+        return (f'{{"{self.doc["id"]}",{table},{len(actors)},'
+                f"{camera},{self.width},{self.height}{more}}}")
 
 
 def number(value):
@@ -690,8 +730,8 @@ def number(value):
 class Game:
     """What all scenes share: the numbers of the game and the prefabs that appear while it runs."""
 
-    def __init__(self, values, prefabs, rows, root, entries, scene):
-        self.root, self.entries = root, entries
+    def __init__(self, values, prefabs, rows, root, entries, slots, scene):
+        self.root, self.entries, self.slots, self.spots = root, entries, slots, {}
         self.values, self.prefabs, self.rows, self.scene = values, prefabs, rows, scene
         self.order = {name: i for i, name in enumerate(values)}
         self.made, self.source, self.buttons, self.particles = {}, [], set(), False
@@ -716,6 +756,10 @@ class Game:
             self.spawned += [m for m in scene.models if m not in self.spawned]
         return "&" + self.made[ident]
 
+    def spot(self, scene, ident):
+        """An object of any scene."""
+        name = self.spots.setdefault((scene, ident), f"spot_{len(self.spots)}")
+        return "&" + name
 
     def model(self, entry, percent):
         """The C++ name of a model at a size. Its own size is in assets.h already."""
@@ -802,20 +846,20 @@ def compile_graph(root, studio, out):
     source = ['#include "scene_data.h"', "#include <stdio.h>"]
     if assets.entries:
         source.append('#include "assets.h"')
-    # In the simulator Studio changes values of a running game.
-    source += ["#ifdef ARCLET_SIM_SCENE", "#include <arclet/detail/scene_inspect.h>", "#define SCENE_VALUES static",
-               "#else", "#define SCENE_VALUES const", "#endif",
+    # In the simulator Studio sees and changes a running game.
+    source += ["#ifdef ARCLET_SIM_SCENE", "#include <arclet/detail/scene_inspect.h>", "#endif",
                "namespace {", "using namespace arc::scene;"]
     slots = {ident: {name: j for j, row in enumerate(rows[ident]) for name in row.names} for ident in scenes}
     values = numbers(settings.get("values", {}))
     levels, tables, buttons = [], [], set()
-    game = Game(values, prefabs, rows, root, assets.entries, lambda number, doc: Scene(number, doc, rows[doc["id"]], slots, order, scripts, assets, game))
+    game = Game(values, prefabs, rows, root, assets.entries, slots, lambda number, doc: Scene(number, doc, rows[doc["id"]], slots, order, scripts, assets, game))
     compiled = [Scene(order[ident], doc, rows[ident], slots, order, scripts, assets, game) for ident, doc in scenes.items()]
     # First everything that may appear, then the scenes: they need to know whether it has particles.
     tables = [([scene.object(j, row) for j, row in enumerate(scene.rows)], scene) for scene in compiled]
     if game.made and "spare" not in settings:
         spare = 16  # room for what appears, when the author did not choose
-    source += [f"extern const Definition {name};" for name in game.made.values()] + game.source
+    source += [f"extern const Definition {name};" for name in game.made.values()]
+    source += [f"const Spot {name} = {{{text(scene)},{text(ident)}}};" for (scene, ident), name in game.spots.items()] + game.source
     for actors, scene in tables:
         require(len(scene.rows) + spare <= 32767, "too many actors")
         levels.append(scene.compile(actors))
@@ -845,7 +889,7 @@ def compile_graph(root, studio, out):
     source += [f"ARCLET_MARK_BUTTONS(ARC_BTN_{b.upper()});" for b in sorted(buttons)]
     source += [f"world.pending={order[studio['start']]};", "while (arc::running()) {",
                "if (world.ready()) {", "const auto start=sys->core->micros();",
-               "if (!world.load(world.pending,world.nextCarry,world.nextEntry)) return 2;"]
+               "if (!world.load(world.pending,world.nextCarry,world.nextArrival)) return 2;"]
     if settings.get("metrics"):
         source += ["const auto us=sys->core->micros()-start;", "ArcMemoryStats mem{}; sys->memory->stats(&mem);",
                    'char msg[128]; snprintf(msg,sizeof msg,"SCENE %s us=%u used=%u peak=%u",world.level->id,'
