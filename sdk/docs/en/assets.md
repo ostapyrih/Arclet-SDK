@@ -50,6 +50,7 @@ explains how to test both paths.
 
 - `palette`: the image's colours in reading order become the palette `pal[]` (RGB565). In the game: `sys->gfx->palette(0, pal_count, pal)`. Without one, the default palette is used.
 - `sprite`: a sheet of `frame: [w, h]` frames (left to right, then row by row). Pixels with alpha < 128 become the transparent index (`transparent`, default 0; 255 = none). A colour missing from the palette (for 4 bpp, from its first 16 colours) is a warning and is replaced by the nearest one. You also get a warning when a visible colour lands on the transparent index.
+- Every sprite also gets `<name>_mono`, black and white without dots, for one-colour screens; scenes choose it by themselves. Light parts are lit, and a dark part of a figure keeps a lit edge. `mono_threshold` (1 to 255) splits by brightness instead, `mono_dither: true` shades with dots, `mono_file` is your own picture of the same size.
 - `tilemap`: a CSV of tile numbers, −1 = empty. The tile sprite must come earlier in the list.
 
 ## Fonts

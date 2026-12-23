@@ -83,8 +83,9 @@ centered and clipped, not rescaled at runtime.
   your custom palette with gfx_palette before drawing. Palette index 15 (4
   bpp) or 255 (8 bpp) is reserved for this asset's transparency; opaque pixels
   never map to it. PNG alpha below 128 becomes transparent.
-- Mono is always 4 bpp. Without mono_file it is derived by a luminance
-  threshold (mono_threshold 1–255, default 128). Set mono_dither to true
+- Mono is always 4 bpp. Without mono_file it is derived: light
+  parts are lit and a dark figure keeps a lit edge. mono_threshold (1–255)
+  splits by brightness instead. Set mono_dither to true
   for ordered dither on backgrounds; leave it off for icons. An authored
   Mono override uses the same 2-color mapping without dither. mono_colors
   selects dark/light entries of the active palette; choose high contrast.

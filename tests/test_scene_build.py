@@ -160,7 +160,7 @@ class SceneBuildTest(unittest.TestCase):
         remove = dict(do="remove")
         for message, *parts in (
                 ("unknown value", self.event("start", dict(do="add", value="none"))), ("add needs value", self.event("start", dict(do="add"))),
-                ("invalid Event", self.event("later", remove)), ("invalid Event", self.event("start")),
+                ("invalid Event", self.event("later", remove)),
                 ("invalid Event", self.event("number", remove)), ("invalid Event", self.event("button", remove)),
                 ("needs a Box", self.event("touch", remove)), ("needs a Button", self.event("press", remove)),
                 ("needs a Body", self.event("wall", remove)), ("only a touch", self.event("start", dict(remove, who="other"))),
@@ -227,7 +227,7 @@ class SceneBuildTest(unittest.TestCase):
     def test_animation(self):
         clip = dict(name="still", asset="prize", frames=[0], ms=100, loop=True, when="still", next=None, sound=None)
         source = self.level(dict(type="Animation", clips=[clip, dict(clip, name="hit", loop=False, when=None, next="still")]))
-        self.assertIn('{"hit",&badge,&badge,clips_0_3_1,1,100,false,When::Never,0,nullptr}', source)
+        self.assertIn('{"hit",&badge,&badge_mono,clips_0_3_1,1,100,false,When::Never,0,nullptr}', source)
         self.setUp()
         self.fails("does not have", dict(type="Animation", clips=[dict(clip, frames=[1])]))
         self.fails("invalid Animation", dict(type="Animation", clips=[clip, clip]))
@@ -278,7 +278,7 @@ class SceneBuildTest(unittest.TestCase):
         self.change("scenes/menu.scene.json", lambda d: d["objects"][0]["components"][0].update(values=values))
         compiler.prepare(self.game, self.out)
         source = (self.out / "scene_data.cpp").read_text()
-        self.assertIn('{"picture",0,Kind::Sprite,&badge,&badge},{"beep",0,Kind::Sound},{"after",0,Kind::Scene,"level"}', source)
+        self.assertIn('{"picture",0,Kind::Sprite,&badge,&badge_mono},{"beep",0,Kind::Sound},{"after",0,Kind::Scene,"level"}', source)
         self.change("scenes/menu.scene.json", lambda d: d["objects"][0]["components"][0]["values"].update(beep="prize"))
         with self.assertRaisesRegex(ValueError, "expected sample"):
             compiler.prepare(self.game, self.out)

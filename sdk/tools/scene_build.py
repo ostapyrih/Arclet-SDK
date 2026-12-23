@@ -243,7 +243,7 @@ def shape(c, kind):
     elif name == "Event":
         ok = (c["when"] in ON and c["test"] in TESTS and whole(c["amount"], -2147483648, 2147483647) and whole(c["time"], 50, 60000)
               and (c["button"] in BUTTONS if c["when"] == "button" else True) and (c["value"] is not None or c["when"] != "number")
-              and isinstance(c["tag"], str) and re.fullmatch(f"({NAME})?", c["tag"]) and isinstance(c["do"], list) and 0 < len(c["do"]) <= 32)
+              and isinstance(c["tag"], str) and re.fullmatch(f"({NAME})?", c["tag"]) and isinstance(c["do"], list) and len(c["do"]) <= 32)
         for a in c["do"] if ok else ():
             require(isinstance(a, dict) and a.get("do") in DO and set(a) <= ACT, f"{at}: invalid action")
             a = {**ACT_DEFAULTS, **a}
@@ -344,6 +344,8 @@ def palette(root, entries):
 class Assets:
     def __init__(self, root, bindings, register):
         self.root = root
+        meta = load(root / "game.json") if (root / "game.json").exists() else {}
+        self.mono = "mono" in meta.get("display", ["mono"])
         entries = load(root / "assets.json") if (root / "assets.json").exists() else []
         self.entries = {a["name"]: a for a in entries}
         require(len(self.entries) == len(entries), "duplicate asset name")
@@ -366,7 +368,8 @@ class Assets:
         """The C++ sprites of a graphic on Color and Mono."""
         entry = self(ident, GRAPHIC, at)
         name = entry["name"]
-        return ("&" + name,) * 2 if entry["type"] == "sprite" else (f"&{name}_color", f"&{name}_mono")
+        color = "&" + name + "_color" * (entry["type"] == "image")
+        return color, f"&{name}_mono" if self.mono else color
 
     def sound(self, ident, at, types=("sample",)):
         return "nullptr" if ident is None else "&" + self(ident, types, at)["name"]
@@ -449,6 +452,7 @@ class Scene:
     def tiles(self, c, x, y, anchor, name):
         at = c["id"]
         entry = self.assets(c["asset"], ("sprite",), at)
+        color, mono = self.assets.pair(c["asset"], at)
         w, h, count = frames(self.assets.root, entry)
         rows = cells(c)
         require(all(v < count for row in rows for v in row), f"{at}: a tile the sprite does not have")
@@ -467,8 +471,7 @@ class Scene:
         if c["moving"]:
             moving = self.array("Moving", name + "_moving", (f"{{{m['tile']},{m['count']},{m['ms']}}}" for m in c["moving"]))
         data = self.array("uint8_t", name + "_map", (str(v & 255) for row in rows for v in row))
-        art = "&" + entry["name"]
-        self.source.append(f"const Tiles {name} = {{{art},{art},{{{len(rows[0])},{len(rows)},{w},{h},{data}}},{solid},"
+        self.source.append(f"const Tiles {name} = {{{color},{mono},{{{len(rows[0])},{len(rows)},{w},{h},{data}}},{solid},"
                            f"{through},{moving},{len(c['moving'])},{flag(c['changes'])}}};")
         return "&" + name
 
@@ -647,7 +650,7 @@ class Scene:
         value = -1 if e["value"] is None else self.game.value(e["value"], at)
         button = "0" if e["when"] != "button" else "ARC_BTN_" + e["button"].upper()
         return (f"{{On::{e['when'].title()},{len(rows)},Test::{TESTS[e['test']]},{value},{number(e['amount'])},{e['time']},{button},"
-                f"{text(e['tag']) if e['tag'] else 'nullptr'},{self.array('Act', name, rows)}}}")
+                f"{text(e['tag']) if e['tag'] else 'nullptr'},{self.array('Act', name, rows) if rows else 'nullptr'}}}")
 
     def space(self, by, row, name):
         """An object in 3D."""

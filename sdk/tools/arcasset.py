@@ -12,6 +12,9 @@ assets.json is a list; each entry has a "type" and a "name" (the C identifier):
         a sheet of frames (left to right, then down) -> const ArcSprite hero.
         Pixels with alpha < 128 become transparent (index "transparent", default 0).
         A colour that is not in the palette is a warning and goes to the nearest one.
+        Also const ArcSprite hero_mono for a one-colour screen: solid black and white, split where
+        the picture has the most contrast. "mono_threshold": 1-255 sets the split, "mono_dither": true
+        draws the shades between with dots, "mono_file" is a picture of the same size drawn for Mono.
   {"type": "image", "name": "portrait", "file": "pilot.png", "size": [44, 46],
    "mono_size": [28, 28], "fit": "contain"}
         compile both Color and Mono sprites into an arc::game_ui::Image at display sizes.
@@ -312,6 +315,11 @@ def conv_sprite(ctx, a):
     ctx.sprites[n] = (fw, fh, frames)
     ctx.out.append(f"static const uint8_t {n}_data[] = {{{c_bytes(data)}}};")
     ctx.out.append(f"static const ArcSprite {n} = {{{fw}, {fh}, {bpp}, {transparent}, {frames}, {n}_data}};")
+    from arcimage import sprite
+    try:
+        sprite(ctx, a, (w, h, rows), read_png)
+    except ValueError as e:
+        die(f"{n}: {e}")
 
 
 def conv_tilemap(ctx, a):

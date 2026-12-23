@@ -8,7 +8,7 @@ import zlib
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"sdk/tools"))
 import arcasset
-from arcimage import fit_image, pack
+from arcimage import ends, fit_image, pack, shrink, solid
 
 CLEAR=(0,0,0,0)
 BLACK=(0,0,0,255)
@@ -67,6 +67,42 @@ class ImageTest(unittest.TestCase):
             self.assertIn("portrait_mono_data[] = {7};",h)
             self.assertIn("arc::game_ui::Image portrait",h)
             self.assertIn("#include <arclet/game_ui.h>",h)
+
+    def test_solid_picture_for_a_black_screen(self):
+        dark, mid, light = (40,40,40,255), (90,90,90,255), (200,200,200,255)
+        def lit(rows): return ["".join("." if p[3] < 128 else "#" if p[0] else "o" for p in r) for r in rows]
+        # A dark body keeps its edge; next to a light part it needs none.
+        body = [[CLEAR,light,light,light,CLEAR]]+[[CLEAR,dark,dark,dark,CLEAR]]*4
+        self.assertEqual(lit(next(solid([body]))), [".###.",".ooo.",".#o#.",".#o#.",".###."])
+        # Tiles: one split for the sheet, and the texture of a dark one stays.
+        grass, soil, plain = [[light]*4, [dark]*4]*2, [[mid,mid,mid,dark]]*4, [[dark]*4]*4
+        made = [lit(f) for f in solid([grass, soil, plain])]
+        self.assertEqual(made[0], ["####","oooo"]*2)
+        self.assertEqual(made[1], ["ooo#"]*4)
+        self.assertEqual("".join(made[2]).count("#"), 2)
+        self.assertEqual(lit(next(solid([[[dark,CLEAR]]]))), ["#."])
+        self.assertEqual(ends([(9,9,9),(0,0,0),(250,250,250),(99,0,0)]), [1,2])
+
+    def test_a_smaller_mono_picture_keeps_thin_lines(self):
+        rows=[[WHITE if x%4==0 else BLACK for x in range(16)] for _ in range(16)]
+        self.assertEqual(list(shrink((16,16,rows),[4,4]))[0], [(63,63,63,255)]*4)
+        self.assertEqual(list(shrink((4,4,[[CLEAR]*4]*4),[2,2])), [[CLEAR]*2]*2)
+
+    def test_a_sprite_has_a_mono_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp); p=d/"assets.json"; out=d/"out/assets.h"
+            png(d/"a.png",[[WHITE,GRAY]]); png(d/"b.png",[[BLACK,WHITE]]); png(d/"c.png",[[WHITE]])
+            def made(**more):
+                p.write_text(json.dumps([{"type":"sprite","name":"a","file":"a.png",**more}]))
+                arcasset.build(d,out)
+                return out.read_text()
+            self.assertIn("ArcSprite a_mono = {2,1,4,15,1,a_mono_data}",made())
+            self.assertIn("a_mono_data[] = {112};",made())
+            self.assertIn("a_mono_data[] = {119};",made(mono_threshold=100))
+            self.assertIn("a_mono_data[] = {7};",made(mono_file="b.png"))
+            for wrong in ({"mono_file":"c.png"},{"mono_threshold":0},{"mono_file":"b.png","mono_dither":True}):
+                with self.assertRaises(SystemExit):
+                    made(**wrong)
 
     def test_bad_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

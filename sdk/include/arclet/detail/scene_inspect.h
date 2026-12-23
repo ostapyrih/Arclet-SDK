@@ -66,7 +66,7 @@ inline void inspect(World &w) {
     if (a.clip >= 0) add(",\"clip\":\"%s\",\"frame\":%u", a.parts->clips[a.clip].name, unsigned(a.step));
     if (a.def->count) {
       bool more = false;
-      add(",\"values\":{");
+      add("%s", ",\"values\":{");
       for (unsigned j=0, at=0; j<a.def->count; ++j) {
         for (unsigned k=0; k<a.def->scripts[j].count; ++k, ++at) {
           const Field &f = a.def->scripts[j].fields[k];
