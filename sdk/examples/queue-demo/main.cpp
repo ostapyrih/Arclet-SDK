@@ -53,7 +53,7 @@ extern "C" int game_main(const ArcSys *) {
       queue.join();
     }
     arc::clear(0);
-    arc::text(label, arc::width()/2, 24, 7, ARC_ALIGN_CENTER);
+    arc::text(label, arc::width()/2, 24, 1, ARC_ALIGN_CENTER);
     arc::endFrame();
   }
   return 0;

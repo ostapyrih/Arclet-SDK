@@ -17,7 +17,7 @@ extern "C" int game_main(const ArcSys *) {
   for (int frame = 0; arc::running() && frame < 360; ++frame) {
     arc::nextFrame();
     arc::clear(0);
-    arc::text(labels[step], arc::width()/2, 24, 7, ARC_ALIGN_CENTER);
+    arc::text(labels[step], arc::width()/2, 24, 1, ARC_ALIGN_CENTER);
     arc::endFrame();
     if (step == Done) return 0;
     if (instances.busy()) {
