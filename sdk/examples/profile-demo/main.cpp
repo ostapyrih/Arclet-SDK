@@ -18,7 +18,7 @@ extern "C" int game_main(const ArcSys *) {
   for (int frame=0; arc::running() && frame<450; ++frame) {
     arc::nextFrame();
     arc::clear(0);
-    arc::text(moved ? "B" : "A", 40, 20, 1);
+    arc::text(moved ? "B" : "A", 40, 20, 7);
     arc::endFrame();
     if (server.busy()) {
       int status = server.poll();
