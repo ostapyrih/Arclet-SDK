@@ -33,6 +33,8 @@ Set `ARCLET_TOOLCHAIN` (or have PlatformIO's Xtensa toolchain) for the native bu
   replace a released asset: publish a new version.
 - Arclet OS pins the SDK archive digest in its `toolchain.lock.json`. After an SDK release
   the OS lock is updated in Arclet.
+- Arclet-Builds pins this repository in `worker/requirements.txt`. Until that pin knows a new
+  SDK, the server rejects every game made with it: move the pin in the same release.
 - Rendering is behind firmware backends (PLAN §2.7): games describe the frame (2D frame API,
   3D through `SystemApi::r3d_*`) and never read the finished frame or its depth. 3D is a
   driver module (`ARC_KIND_DRIVER`), loaded next to the game and updated apart from the OS.
