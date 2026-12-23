@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.8",
+  "sdk": "0.2.9",
   "id": "profile-demo", "version": "0.1.0", "type": "native",
   "author": "Arclet", "license": "MIT",
   "name": {"en": "Profiler Demo", "uk": "Демо профайлера"},
