@@ -199,7 +199,8 @@ def model(path, entry, name, textures, percent=100):
         shine = ("75,24" if m["shading"] == "phong" else "0,0")
         # The driver keeps the winding of the file; `back` draws both sides of a face.
         rows.append(f"{{{color:#06x},{SHADES.index(m['shading'])},{int(m['glow'])},{0 if m['back'] else 1},{m['alpha']},0,{shine}}}")
-    out = [f"static const ArcVertex3 {name}_vertices[] = {{" + ",".join(
+    out = [f"// materials of {name}: {json.dumps(names)}",
+        f"static const ArcVertex3 {name}_vertices[] = {{" + ",".join(
         f"{{{{{x},{y},{z}}},{u},{v},{{{a},{b},{c}}}}}" for (x, y, z), (u, v), (a, b, c) in vertices) + "};",
         f"static const ArcFace3 {name}_faces[] = {{" + ",".join("{" + ",".join(map(str, f)) + "}" for f in faces) + "};",
         f"static const ArcMaterial3 {name}_materials[] = {{" + ",".join(rows) + "};",
