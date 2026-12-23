@@ -18,6 +18,11 @@ assets.json is a list; each entry has a "type" and a "name" (the C identifier):
         See sdk/docs/en/game-ui.md for the palette and Mono override options.
   {"type": "tilemap", "name": "level1", "tiles": "tiles_sprite_name", "file": "level1.csv"}
         CSV of tile numbers (-1 = empty) -> const ArcTilemap level1
+  {"type": "texture", "name": "crate", "file": "crate.png", "smooth": false, "clamp": false}
+        a picture for models -> const ArcTexture3 crate. Pixels with alpha < 128 are holes
+  {"type": "model", "name": "box", "file": "box.obj", "scale": 16,
+   "materials": {"Wood": {"texture": "crate", "color": "#ffffff", "shading": "flat"}}}
+        a Wavefront OBJ -> const arc::r3d::Model box. See sdk/docs/en/3d.md
   {"type": "font", "name": "big", "file": "big.txt" | "big.bdf"}     -> const ArcFont big
         (text art format: see engine/fonts/main_5x7.txt; BDF from any pixel-font editor)
   {"type": "sample", "name": "boom", "file": "boom.wav", "loop": false}
@@ -193,6 +198,7 @@ class Ctx:
         self.custom_palette = False
         self.out = []
         self.sprites = {}
+        self.textures = set()
 
     def path(self, f):
         return os.path.join(self.dir, f)
@@ -215,6 +221,42 @@ def conv_palette(ctx, a):
     n = a["name"]
     ctx.out.append(f"static const uint16_t {n}[] = {{{','.join(hex(rgb565(*c)) for c in cols)}}};")
     ctx.out.append(f"static const uint32_t {n}_count = {len(cols)};  // sys->gfx_palette(0, {n}_count, {n})")
+
+
+def model_palette(ctx, entries):
+    """A game with models and no palette of its own gets one made for them."""
+    import obj3d
+    import palette3d
+    pictures, used = {}, {}
+    for a in entries:
+        if a["type"] == "texture":
+            colors = pictures[a["name"]] = {}
+            for r, g, b, al in (p for row in read_png(ctx.path(a["file"]))[2] for p in row):
+                if al >= 128:
+                    colors[r, g, b] = colors.get((r, g, b), 0) + 1
+    for a in entries:
+        if a["type"] != "model":
+            continue
+        given = a.get("materials", {})
+        for name, props in (given.items() if isinstance(given, dict) and given else [("default", {})]):
+            try:
+                m = obj3d.material(name, props)
+            except ValueError as e:
+                die(f"{a['name']}: {e}")
+            used[m["texture"], m["color"]] = True
+    sources = []
+    for picture, color in used:
+        tint = [int(color[i:i + 2], 16) for i in (1, 3, 5)]  # it multiplies the texture
+        colors = {}
+        for rgb, count in (pictures.get(picture) or {(255, 255, 255): 1}).items():
+            rgb = tuple(c * t // 255 for c, t in zip(rgb, tint))
+            colors[rgb] = colors.get(rgb, 0) + count
+        sources.append(colors)
+    base = default_palette()[:16]
+    ctx.palette = base + palette3d.choose(sources, 239) + [base[0]]
+    ctx.out.append("\n// The colours of the models in light and shade. 0-15 are the usual ones.\n"
+                   f"static const uint16_t model_palette[] = {{{','.join(hex(rgb565(*c)) for c in ctx.palette)}}};\n"
+                   "static const uint32_t model_palette_count = 256;")
 
 
 def nearest(pal, c, limit):
@@ -425,8 +467,38 @@ def conv_image(ctx, a):
         die(f"{a.get('name','image')}: {e}")
 
 
+def conv_texture(ctx, a):
+    w, h, rows = read_png(ctx.path(a["file"]))
+    if w > 256 or h > 256:
+        die(f"{a['file']}: a texture is at most 256x256")
+    hole, holes, pixels = 0xf81f, False, []
+    for r, g, b, al in (p for row in rows for p in row):
+        value = rgb565(r, g, b)
+        if al < 128:
+            holes, value = True, hole
+        elif value == hole:
+            value = 0xf81e
+        pixels.append(value)
+    if holes and a.get("smooth"):
+        die(f"{a['file']}: a texture with holes cannot be smooth")
+    flags = (1 if a.get("smooth") else 0) | (2 if a.get("clamp") else 0) | (4 if holes else 0)
+    n = a["name"]
+    ctx.textures.add(n)
+    ctx.out.append(f"static const uint16_t {n}_pixels[] = {{{','.join(map(hex, pixels))}}};")
+    ctx.out.append(f"static const ArcTexture3 {n} = {{{n}_pixels, {w}, {h}, {flags}, {hole if holes else 0}}};")
+
+
+def conv_model(ctx, a):
+    import obj3d
+    from pathlib import Path
+    try:
+        ctx.out += obj3d.model(Path(ctx.path(a["file"])), a, a["name"], ctx.textures)
+    except ValueError as e:
+        die(str(e).replace(ctx.path(""), ""))
+
+
 CONVERTERS = {"palette": conv_palette, "sprite": conv_sprite, "tilemap": conv_tilemap, "font": conv_font,
-              "sample": conv_sample, "song": conv_song, "strings": conv_strings, "image": conv_image}
+              "sample": conv_sample, "song": conv_song, "strings": conv_strings, "image": conv_image, "texture": conv_texture, "model": conv_model}
 
 
 def build(game_dir, out_path):
@@ -435,8 +507,10 @@ def build(game_dir, out_path):
     with open(manifest,encoding="utf-8") as source:
         entries = json.load(source)
     WARNINGS.clear()
-    # palettes first: sprites are matched against them
-    for a in sorted(entries, key=lambda e: e["type"] != "palette"):
+    if any(a["type"] == "model" for a in entries) and not any(a["type"] == "palette" for a in entries):
+        model_palette(ctx, entries)
+    # palettes first: sprites are matched against them; then what models are painted with
+    for a in sorted(entries, key=lambda e: {"palette": 0, "texture": 1}.get(e["type"], 2)):
         if a["type"] not in CONVERTERS:
             die(f"unknown asset type {a['type']!r}")
         ctx.out.append(f"\n// {a['type']} {a['name']}" + (f" <- {a['file']}" if "file" in a else ""))
@@ -444,6 +518,8 @@ def build(game_dir, out_path):
     headers = "#include <arclet/system_api.h>\n"
     if any(a["type"] == "image" for a in entries):
         headers += "#include <arclet/game_ui.h>\n"
+    if any(a["type"] == "model" for a in entries):
+        headers += "#include <arclet/r3d.h>\n"
     text = ("// Generated by sdk/tools/arcasset.py from assets.json. Do not edit.\n#pragma once\n"
             + headers + "\n".join(ctx.out) + "\n")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)

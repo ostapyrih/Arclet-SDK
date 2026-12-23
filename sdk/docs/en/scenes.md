@@ -75,6 +75,35 @@ The sides of a level are walls; its top and bottom are open.
 An instance changes values of its prefab in `overrides`: component ID to the
 fields that differ. Everything else follows the prefab.
 
+## 3D
+
+A game with 3D scenes is for color consoles only: `"display": ["color"]` and
+`"requires": {"features": ["3d"]}` in `game.json`. An object is in 3D when it or one of its
+parents has a `Position3D`; the looks, boxes and movement of flat objects do not work with it.
+Texts, buttons, sprites and shapes of other objects are drawn over the 3D, those with a
+`Layer` below 0 behind it. Events, scripts, `Count`, `Condition`, `Life`, `Spawner`, `Sound` and
+`Exit` work as usual. +X is right, +Y up, +Z forward.
+
+| Component | What it does |
+| --- | --- |
+| `Position3D` | `x`, `y`, `z` and the turn `yaw` (90 looks right), `pitch` (90 looks up), `roll` in degrees, from the parent. |
+| `Model` | A model `asset` in `scale` percent. With `shadow` it casts one. |
+| `Box3D` | `width`, `height`, `depth` around `x`, `y`, `z` from the place of the object. `solid`, `tag` and `touches` are as in `Box`. It stays along the axes; at 90 degrees it turns with the object. |
+| `Spin` | Turns the object by `yaw`, `pitch` and `roll` degrees a second. |
+| `Camera3D` | What the player sees. With an `object` it keeps its distance to it, with `turn` also behind its back, `smooth` ms late. `horizon` is the row of the middle of the view, 60 of 120. One per scene, always needed. |
+| `Light3D` | The sun: where it stands (`yaw`, `pitch`), its `intensity` and the `ambient` light, 0 to 255. `shadow`: `none`, `floor` (cheap, flat at the height `floor`) or `map` (falls on everything), `strength` 0 to 255. One per scene. |
+
+Scripts include `<arclet/scene3d.h>`. `actor.place` is where the object is: `x`, `y`, `z`,
+`yaw`, `pitch`, `roll`.
+
+- `move(world, actor, dx, dy, dz)` goes up to the first solid box and returns the sides that
+  were hit. `walk(world, actor, ahead, aside)` goes where the object looks and
+  `turn(world, actor, speed)` turns it, both by a speed in a second.
+- `fall(world, actor, gravity)` pulls it down each frame; `actor.vy = 120` when
+  `grounded(world, actor)` is a jump.
+- `distance3(a, b)` is in units. `under(world, x, y)` is the object at a point of the screen.
+- A `draw` hook of an object in 3D runs inside the 3D frame and may draw more with `arc::r3d`.
+
 ## Numbers of the game
 
 All scenes share the numbers in `runtime.values`. `Count`, `Condition` and `Text`

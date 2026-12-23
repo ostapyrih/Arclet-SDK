@@ -43,6 +43,27 @@ constexpr uint8_t color(uint16_t rgb565) {
 // Handles: positive on success, ARC_GFX_E* (negative) on failure.
 inline int32_t texture(const Texture &t) { return sys().r3d->texture(&t); }
 inline int32_t mesh(const Mesh &m) { return sys().r3d->mesh(&m); }
+// A model asset of assets.json: its materials name the textures they are painted with.
+struct Model {
+  const Vertex *vertices;
+  const Face *faces;
+  const Material *materials;
+  const Texture *const *textures;  // one per material, or null
+  uint16_t vertex_count, face_count, material_count;
+};
+// Registers a model. `room` holds model.material_count materials for as long as the mesh is
+// used; `texture_of(const Texture *)` gives the handle of a texture registered before.
+template <class Find> int32_t load(const Model &model, Material *room, Find texture_of) {
+  for (unsigned i = 0; i < model.material_count; ++i) {
+    room[i] = model.materials[i];
+    room[i].texture = model.textures[i] ? texture_of(model.textures[i]) : 0;
+    if (room[i].texture < 0) return room[i].texture;
+  }
+  Mesh m{};
+  m.vertices = model.vertices, m.faces = model.faces, m.materials = room;
+  m.vertex_count = model.vertex_count, m.face_count = model.face_count, m.material_count = model.material_count;
+  return mesh(m);
+}
 inline void touch(int32_t handle) { sys().r3d->touch(handle); }
 inline void release(int32_t handle) { sys().r3d->release(handle); }
 

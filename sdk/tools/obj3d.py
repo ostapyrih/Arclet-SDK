@@ -39,7 +39,10 @@ def ppm(path):
     return w, h, pixels
 
 
-def read_obj(path, scale, materials):
+def read_obj(path, scale, materials=None, mirror=False):
+    """Vertices, triangles and material names. `mirror` turns the right-handed space of 3D editors
+    into the left-handed one of Arclet, so that a model does not come out as in a mirror."""
+    side = -1 if mirror else 1
     pos, uv, norms, vertices, faces, used = [], [], [], [], [], []
     indexed = {}
     mat = "default"
@@ -57,13 +60,14 @@ def read_obj(path, scale, materials):
         op, *args = words
         try:
             if op == "v":
-                if len(args) != 3:
+                if len(args) not in (3, 4, 6):  # some editors add a weight or a colour
                     raise ValueError("expected three position coordinates")
-                pos.append(tuple(signed(float(x)*scale) for x in args))
+                x, y, z = (float(v)*scale for v in args[:3])
+                pos.append((signed(side*x), signed(y), signed(z)))
             elif op == "vt":
-                if len(args) != 2:
+                if len(args) not in (2, 3):
                     raise ValueError("expected 2D texture UV")
-                u, v = map(float, args)
+                u, v = map(float, args[:2])
                 uv.append((signed(1024*u), signed(1024*(1-v))))
             elif op == "vn":
                 if len(args) != 3:
@@ -72,12 +76,13 @@ def read_obj(path, scale, materials):
                 length = math.hypot(*n)
                 if not math.isfinite(length):
                     raise ValueError("invalid normal")
+                n = side*n[0], *n[1:]
                 norms.append(tuple(signed(1024*x/length) if length else 0 for x in n))
             elif op == "usemtl":
                 mat = " ".join(args)
             elif op == "f":
-                if len(args) != 3:
-                    raise ValueError("triangulate faces before exporting")
+                if len(args) < 3:
+                    raise ValueError("a face needs three corners")
                 if mat not in used:
                     used.append(mat)
                 row = []
@@ -94,14 +99,16 @@ def read_obj(path, scale, materials):
                         normal = norms[key[2]] if n else (0, 0, 0)
                         vertices.append((p, tex, normal))
                     row.append(indexed[key])
-                faces.append((*row, used.index(mat)))
-            elif op not in ("mtllib", "o", "g", "s"):
+                # A polygon becomes triangles around its first corner.
+                for b, c in zip(row[1:], row[2:]):
+                    faces.append((row[0], c, b, used.index(mat)) if mirror else (row[0], b, c, used.index(mat)))
+            elif op not in ("mtllib", "o", "g", "s", "l", "p", "vp"):
                 raise ValueError(f"unsupported OBJ statement: {op}")
         except (ValueError, OverflowError) as err:
             raise ValueError(f"{path}:{line_no}: {err}") from err
     checked(len(vertices), 1, 65535, "vertex count")
     checked(len(faces), 1, 65535, "face count")
-    missing = set(used) - materials.keys() - {"default"}
+    missing = set(used) - materials.keys() - {"default"} if materials is not None else ()
     if missing:
         raise ValueError("undefined materials: " + ", ".join(sorted(missing)))
     return vertices, faces, used
@@ -153,6 +160,53 @@ def header(path, namespace, scale=1, config=None):
             f"  m.vertex_count = {len(vertices)}, m.face_count = {len(faces)}, m.material_count = {len(colors)};",
             "  return mesh(m);", "}", f"}}  // namespace {namespace}", ""]
     return "\n".join(out)
+
+
+SHADES = ("unlit", "flat", "gouraud", "phong")
+MATERIAL = {"color": "#ffffff", "texture": None, "shading": "flat", "alpha": 255, "glow": False, "back": True}
+
+
+def material(name, props):
+    """One material of a model asset with all its fields."""
+    if not isinstance(props, dict) or set(props) - MATERIAL.keys():
+        raise ValueError(f"material {name}: expected only " + ", ".join(MATERIAL))
+    m = {**MATERIAL, **props}
+    if not isinstance(m["color"], str) or not re.fullmatch("#[0-9a-fA-F]{6}", m["color"]):
+        raise ValueError(f"material {name}: a colour is #rrggbb")
+    if m["shading"] not in SHADES:
+        raise ValueError(f"material {name}: shading is one of " + ", ".join(SHADES))
+    if type(m["alpha"]) is not int or not 0 <= m["alpha"] <= 255 or any(type(m[k]) is not bool for k in ("glow", "back")):
+        raise ValueError(f"material {name}: invalid alpha, glow or back")
+    return m
+
+
+def model(path, entry, name, textures, percent=100):
+    """The C++ of a model asset, at `percent` of its size."""
+    scale, given = entry.get("scale", 1), entry.get("materials", {})
+    if type(scale) not in (int, float) or not math.isfinite(scale) or not 0 < scale <= 10000:
+        raise ValueError(f"{name}: scale is a number above 0")
+    if not isinstance(given, dict):
+        raise ValueError(f"{name}: materials are an object by name")
+    vertices, faces, names = read_obj(path, scale * percent / 100, mirror=True)
+    rows, pictures = [], []
+    for i, n in enumerate(names):
+        m = material(n, given.get(n, {}))
+        if m["texture"] is not None and m["texture"] not in textures:
+            raise ValueError(f"{name}: material {n}: no texture {m['texture']}")
+        pictures.append("nullptr" if m["texture"] is None else "&" + m["texture"])
+        rgb = int(m["color"][1:], 16)
+        color = (rgb >> 19 & 31) << 11 | (rgb >> 10 & 63) << 5 | (rgb >> 3 & 31)
+        shine = ("75,24" if m["shading"] == "phong" else "0,0")
+        # The driver keeps the winding of the file; `back` draws both sides of a face.
+        rows.append(f"{{{color:#06x},{SHADES.index(m['shading'])},{int(m['glow'])},{0 if m['back'] else 1},{m['alpha']},0,{shine}}}")
+    out = [f"static const ArcVertex3 {name}_vertices[] = {{" + ",".join(
+        f"{{{{{x},{y},{z}}},{u},{v},{{{a},{b},{c}}}}}" for (x, y, z), (u, v), (a, b, c) in vertices) + "};",
+        f"static const ArcFace3 {name}_faces[] = {{" + ",".join("{" + ",".join(map(str, f)) + "}" for f in faces) + "};",
+        f"static const ArcMaterial3 {name}_materials[] = {{" + ",".join(rows) + "};",
+        f"static const ArcTexture3 *const {name}_textures[] = {{" + ",".join(pictures) + "};",
+        f"static const arc::r3d::Model {name} = {{{name}_vertices, {name}_faces, {name}_materials, {name}_textures, "
+        f"{len(vertices)}, {len(faces)}, {len(rows)}}};"]
+    return out
 
 
 def main():

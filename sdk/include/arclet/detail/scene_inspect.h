@@ -27,6 +27,15 @@ inline void change(World &w) {
     }
     if (slot < 0 || unsigned(slot) >= w.capacity || !w.actors[slot].alive()) continue;
     Actor &a = w.actors[slot];
+    if (a.place && name[0] == '@') {
+      Place &p = *a.place;
+      if (!strcmp(name, "@x")) { p.x = value; continue; }
+      if (!strcmp(name, "@y")) { p.y = value; continue; }
+      if (!strcmp(name, "@z")) { p.z = value; continue; }
+      if (!strcmp(name, "@yaw")) { p.yaw = int16_t(value % 360); continue; }
+      if (!strcmp(name, "@pitch")) { p.pitch = int16_t(value % 360); continue; }
+      if (!strcmp(name, "@roll")) { p.roll = int16_t(value % 360); continue; }
+    }
     if (!strcmp(name, "@x")) a.x = a.last_x = value;
     else if (!strcmp(name, "@y")) a.y = a.last_y = value;
     else if (!strcmp(name, "@state")) a.state = value;
@@ -51,8 +60,9 @@ inline void inspect(World &w) {
     const Actor &a = w.actors[i];
     if (!a.def || a.away) continue;
     add("%s{\"slot\":%u,\"id\":\"%s\",\"x\":%d,\"y\":%d,\"state\":%d,\"visible\":%s,\"copy\":%s", first ? "" : ",", i, a.def->id,
-        int(a.x), int(a.y), int(a.state), a.visible ? "true" : "false", i >= w.level->count ? "true" : "false");
+        int(a.place ? a.place->x : a.x), int(a.place ? a.place->y : a.y), int(a.state), a.visible ? "true" : "false", i >= w.level->count ? "true" : "false");
     first = false;
+    if (a.place) add(",\"z\":%d,\"yaw\":%d,\"pitch\":%d,\"roll\":%d", int(a.place->z), a.place->yaw, a.place->pitch, a.place->roll);
     if (a.clip >= 0) add(",\"clip\":\"%s\",\"frame\":%u", a.def->parts->clips[a.clip].name, unsigned(a.step));
     if (a.def->count) {
       bool more = false;

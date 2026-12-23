@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("scene_build", ROOT / "sdk/tools/scene_build.py")
 compiler = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compiler)
+arcasset = compiler.arcasset
 
 
 class SceneBuildTest(unittest.TestCase):
@@ -261,3 +262,109 @@ class SceneBuildTest(unittest.TestCase):
                 dict(id="watch_label", type="Text", text="{}", strings=None, color=7, align="left", object=None)])))
         source = self.level(prefab="pickup", overrides={"watch_label": {"object": "hero"}})
         self.assertIn('{"{}",nullptr,0,7,0,0}', source)
+
+class SpaceBuildTest(unittest.TestCase):
+    """Scenes in 3D: models, their colours, places inside places and what the build refuses."""
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.out = Path(work.name)
+        self.game = self.out / "game"
+        for name in ("scenes", "prefabs", "assets"):
+            (self.game / name).mkdir(parents=True)
+        # A square of 2 seen from +Z in an editor, as one face of four corners.
+        (self.game / "assets/square.obj").write_text(
+            "o Square\nv -1 0 0\nv 1 0 0\nv 1 2 0\nv -1 2 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl Red\nf 1/1 2/2 3/3 4/4\n")
+        self.entry = dict(type="model", name="square", file="assets/square.obj", scale=10,
+                          materials=dict(Red=dict(color="#ff0000")))
+        self.write("assets.json", [self.entry])
+        self.write("game.json", dict(display=["color"], requires=dict(features=["3d"])))
+        self.write("studio.json", dict(schema=1, start="room", assets=dict(square_art="square"), runtime=dict(scripts={})))
+        self.objects = [
+            self.thing("eye", self.place("eye", z=-50), dict(id="eye_camera", type="Camera3D", object="arm", turn=False, smooth=0, horizon=60)),
+            self.thing("arm", self.place("arm", x=100, yaw=90)),
+            self.thing("hand", self.place("hand", z=20, yaw=10), self.model("hand", 50), parent="arm")]
+
+    @staticmethod
+    def thing(ident, *components, **more):
+        return dict(id=ident, name=ident, components=list(components), **more)
+
+    @staticmethod
+    def place(ident, **values):
+        return dict(dict(id=ident + "_at", type="Position3D", x=0, y=0, z=0, yaw=0, pitch=0, roll=0), **values)
+
+    @staticmethod
+    def model(ident, scale=100):
+        return dict(id=ident + "_look", type="Model", asset="square_art", scale=scale, shadow=True)
+
+    def write(self, name, value):
+        (self.game / name).write_text(json.dumps(value))
+
+    def compile(self):
+        self.write("scenes/room.scene.json", dict(schema=1, id="room", name="Room", objects=self.objects))
+        compiler.prepare(self.game, self.out)
+        return (self.out / "scene_data.cpp").read_text()
+
+    def test_places_and_sizes(self):
+        source = self.compile()
+        # The hand is 20 ahead of an arm that looks to the right, and turned with it.
+        self.assertIn("{{120,0,0,100,0,0,{}},&square_at50,", source)
+        self.assertIn("square_at50_vertices[] = {{{5,0,0}", source)  # half of 10, mirrored to the left-handed space
+        self.assertIn("arc::openCanvas(160,120,160,120", source)
+        self.assertIn("space3::engine", source)
+        self.assertIn("model_palette", source)
+
+    def test_flat_games_stay_as_they_were(self):
+        shutil.copytree(ROOT / "sdk/examples/scene-run", self.out / "flat")
+        compiler.prepare(self.out / "flat", self.out)
+        self.assertNotIn("space3", (self.out / "scene_data.cpp").read_text())
+
+    def test_turns(self):
+        """nested() is the product of the turns, also for ones about all axes."""
+        def times(a, b):
+            return [[sum(b[i][j] * a[j][k] for j in range(3)) for k in range(3)] for i in range(3)]
+        for outer, inner in (((30, 20, 10), (40, -30, 50)), ((200, -80, 5), (-90, 45, 170)), ((0, 90, 0), (10, 0, 20))):
+            *_, yaw, pitch, roll = compiler.nested((0, 0, 0, *outer), (0, 0, 0, *inner))
+            wanted = times(compiler.rotation(*outer), compiler.rotation(*inner))
+            for row, right in zip(compiler.rotation(yaw, pitch, roll), wanted):
+                for a, b in zip(row, right):
+                    self.assertAlmostEqual(a, b, delta=.05)
+
+    def test_refused(self):
+        def flat(o):
+            o[1]["components"].append(dict(id="arm_box", type="Box", width=4, height=4, solid=False, through=False, tag="", touches=""))
+        cases = [(flat, "cannot have Box"), (lambda o: o.pop(0), "needs a Camera3D"),
+                 (lambda o: o[2].pop("parent") and o[2]["components"].pop(0), "needs a Position3D"),
+                 (lambda o: o.append(self.thing("eye2", self.place("eye2"), dict(o[0]["components"][1], id="eye2_camera"))), "one Camera3D"),
+                 (lambda o: o[1]["components"][0].update(x=40000), "Position3D")]
+        original = json.dumps(self.objects)
+        for change, message in cases:
+            self.objects = json.loads(original)
+            change(self.objects)
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                self.compile()
+        self.objects = json.loads(original)
+        self.write("game.json", dict(display=["color", "mono"], requires=dict(features=["3d"])))
+        with self.assertRaisesRegex(ValueError, "3D scenes needs"):
+            self.compile()
+
+    def test_model_asset(self):
+        out = self.out / "assets.h"
+        arcasset.build(str(self.game), str(out))
+        text = out.read_text()
+        self.assertIn("const arc::r3d::Model square = ", text)
+        self.assertIn("4, 2, 1};", text)  # four corners, two triangles, one material
+        self.assertIn("{0xf800,1,0,0,255,", text)
+        palette = text.split("model_palette[] = {")[1].split("}")[0].split(",")
+        self.assertEqual(len(palette), 256)
+        self.assertEqual(palette[:2], ["0x0", "0x194a"])  # the usual sixteen come first
+        self.assertIn("0xf800", palette[16:])
+        first = text
+        arcasset.build(str(self.game), str(out))
+        self.assertEqual(out.read_text(), first)
+        for bad, message in ((dict(shading="shiny"), "shading is one of"), (dict(color="red"), "#rrggbb"),
+                             (dict(texture="wood"), "no texture wood"), (dict(colour="#ffffff"), "expected only")):
+            self.write("assets.json", [dict(self.entry, materials=dict(Red=bad))])
+            with self.subTest(message), self.assertRaises(SystemExit) as error:
+                arcasset.build(str(self.game), str(out))
+            self.assertIn(message, str(error.exception))

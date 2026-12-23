@@ -11,9 +11,13 @@ Put an `assets.json` in the game folder. On every build (`arclet build`, `arclet
   {"type": "font",    "name": "pixel",  "file": "pixel.bdf"},
   {"type": "sample",  "name": "boom",   "file": "boom.wav"},
   {"type": "song",    "name": "theme",  "file": "theme.song"},
-  {"type": "strings", "name": "text",   "file": "strings.json"}
+  {"type": "strings", "name": "text",   "file": "strings.json"},
+  {"type": "texture", "name": "wood",   "file": "wood.png"},
+  {"type": "model",   "name": "crate",  "file": "crate.obj", "scale": 16, "materials": {"Wood": {"texture": "wood"}}}
 ]
 ```
+
+`texture` and `model` are for [3D](3d.md#models-of-the-game).
 
 ## Package resources
 

@@ -1,7 +1,13 @@
 """Compile Studio schema 1 to immutable tables shared by native and host builds."""
 import json
+import math
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import arcasset  # noqa: E402
+import obj3d  # noqa: E402
 
 NAME = "[a-zA-Z_][a-zA-Z_0-9-]*"
 BUTTONS = ("a", "b", "up", "down", "left", "right")
@@ -11,7 +17,7 @@ EVENTS = ("start", "touch", "remove", "press")
 ALIGN = ("left", "center", "right")
 GRAPHIC = ("sprite", "image")
 # Asset types a studio.json/assets entry may name.
-BOUND = (*GRAPHIC, "sample", "song", "strings")
+BOUND = (*GRAPHIC, "sample", "song", "strings", "model")
 # Fields of a script that name an asset, and what they may name.
 FIELD_ASSETS = {"sprite": GRAPHIC, "sound": ("sample",), "music": ("song",)}
 KINDS = ("int", "bool", "object", *FIELD_ASSETS, "scene", "prefab")
@@ -30,6 +36,10 @@ COMPONENTS = {
     "Path": {"x", "y", "time", "wait", "way"}, "Life": {"time", "outside", "wall", "touch"},
     "Count": {"event", "value", "action", "amount"}, "Condition": {"value", "test", "amount"},
     "Spawner": {"event", "prefab", "every", "x", "y"},
+    "Position3D": {"x", "y", "z", "yaw", "pitch", "roll"}, "Model": {"asset", "scale", "shadow"},
+    "Box3D": {"width", "height", "depth", "x", "y", "z", "solid", "tag", "touches"}, "Spin": {"yaw", "pitch", "roll"},
+    "Camera3D": {"object", "turn", "smooth", "horizon"},
+    "Light3D": {"yaw", "pitch", "intensity", "ambient", "shadow", "strength", "floor"},
 }
 WAYS = ("back", "loop", "once")
 TESTS = {"at-least": "Least", "less": "Less", "equal": "Equal"}
@@ -41,7 +51,11 @@ CLIP = {"name", "asset", "frames", "ms", "loop", "when", "next", "sound"}
 DEFAULTS = {"Script": {"values": {}}, "Sprite": {"frame": 0, "flip": False}, "Animation": {"flip": False}, "Sound": {"action": "play", "volume": 12, "pan": 0, "repeat": False},
             "Tiles": {"through": [], "moving": [], "changes": False}, "Box": {"through": False, "tag": "", "touches": ""},
             "Camera": {"smooth": 0, "free_x": 0, "free_y": 0}}
-SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade")
+SCENE_ONLY = ("Transition", "Exit", "Camera", "Background", "Fade", "Camera3D", "Light3D")
+IN_SPACE = ("Position3D", "Model", "Box3D", "Spin", "Camera3D")
+# What an object in 3D cannot have: these draw or move on the flat screen.
+FLAT = ("Position2D", "Sprite", "Animation", "Tiles", "Shape", "Layer", "Particles", "Box", "Body", "Path", "Camera", "Screen", "Text", "Button")
+SHADES = ("none", "map", "floor")
 
 
 def require(ok, message):
@@ -69,6 +83,32 @@ def symbol(value):
 def local(root, path):
     require(path.is_file() and path.resolve().is_relative_to(root), f"missing or external file {path}")
     return path
+
+
+def rotation(yaw, pitch, roll):
+    """Rows right, up and forward of a turn, as the 3D driver does it: roll, then pitch, then yaw."""
+    sy, cy, sp, cp, sr, cr = (f(math.radians(a)) for a in (yaw, pitch, roll) for f in (math.sin, math.cos))
+    r, u, f = (cy, 0, -sy), (-sy * sp, cp, -cy * sp), (sy * cp, sp, cy * cp)
+    return [[a * cr + b * sr for a, b in zip(r, u)], [b * cr - a * sr for a, b in zip(r, u)], list(f)]
+
+
+def nested(outer, place):
+    """A place given inside another one, as a place of the world."""
+    if outer is None:
+        return place
+    if not any(outer[3:]):
+        return tuple(a + b for a, b in zip(outer[:3], place[:3])) + place[3:]
+    m, n = rotation(*outer[3:]), rotation(*place[3:])
+    at = [o + sum(place[i] * m[i][k] for i in range(3)) for k, o in enumerate(outer[:3])]
+    right, up, forward = ([sum(row[i] * m[i][k] for i in range(3)) for k in range(3)] for row in n)
+    pitch = math.asin(max(-1, min(1, forward[1])))
+    if abs(forward[1]) > .99999:  # straight up or down: yaw and roll are one turn
+        yaw, roll = math.atan2(-right[2], right[0]), 0
+    else:
+        yaw = math.atan2(forward[0], forward[2])
+        flat, over, _ = rotation(math.degrees(yaw), math.degrees(pitch), 0)
+        roll = math.atan2(sum(a * b for a, b in zip(right, over)), sum(a * b for a, b in zip(right, flat)))
+    return (*(round(v) for v in at), *(round(math.degrees(a)) for a in (yaw, pitch, roll)))
 
 
 class Part:
@@ -100,13 +140,13 @@ class Part:
 class Row:
     """An object of the running scene. Other objects may know it by several names."""
 
-    def __init__(self, names, parts, x, y, visible, anchor):
-        self.names, self.parts = names, parts
+    def __init__(self, names, parts, x, y, visible, anchor, space=None):
+        self.names, self.parts, self.space = names, parts, space
         self.x, self.y, self.visible, self.anchor = x, y, visible, anchor
         self.id = names[0]
 
 
-def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, anchor=None, overrides=None, outer=""):
+def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, anchor=None, overrides=None, outer="", around=None):
     """The objects in drawing order. An instance is the first object of its prefab, with
     the components of both; the others follow it."""
     require(doc["id"] not in ancestors, "recursive prefab")
@@ -116,7 +156,7 @@ def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, an
             f"{prefix}: override of a component the prefab does not have")
     for obj in objects.values():
         x, y = offset
-        visible, screen = shown, anchor
+        visible, screen, chain = shown, anchor, []
         parent, seen = obj, set()
         while True:
             require(parent["id"] not in seen, "parent cycle")
@@ -126,6 +166,8 @@ def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, an
                 if c["type"] == "Position2D":
                     x += c["x"]
                     y += c["y"]
+                elif c["type"] == "Position3D":
+                    chain.append(tuple(c[k] for k in ("x", "y", "z", "yaw", "pitch", "roll")))
                 elif c["type"] == "Screen":
                     require(screen is None, f"{obj['id']}: Screen inside another Screen")
                     screen = c["anchor"]
@@ -134,17 +176,21 @@ def flatten(doc, prefabs, prefix="", offset=(0, 0), ancestors=(), shown=True, an
             require(parent["parent"] in objects, "missing parent")
             parent = objects[parent["parent"]]
         require(-32768 <= x <= 32767 and -32768 <= y <= 32767, "position outside int16")
+        space = around
+        for place in reversed(chain):
+            space = nested(space, place)
+        require(space is None or all(-32768 <= v <= 32767 for v in space), "position outside int16")
         parts = [Part(c, prefix) for c in obj["components"]]
         parts = [p.override(overrides[p["id"]], outer) if p["id"] in overrides else p for p in parts]
-        row, rest = Row([prefix + obj["id"]], parts, x, y, visible, screen), []
+        row, rest = Row([prefix + obj["id"]], parts, x, y, visible, screen, space), []
         if "prefab" in obj:
             require(obj["prefab"] in prefabs, "unknown prefab")
             rest = list(flatten(prefabs[obj["prefab"]], prefabs, prefix + obj["id"] + ".", (x, y),
-                                ancestors + (doc["id"],), visible, screen, obj.get("overrides"), prefix))
+                                ancestors + (doc["id"],), visible, screen, obj.get("overrides"), prefix, space))
             if rest:
                 root = rest.pop(0)
-                inside = [p for p in root.parts if p["type"] != "Position2D"]
-                row = Row(row.names + root.names, parts + inside, root.x, root.y, root.visible, root.anchor)
+                inside = [p for p in root.parts if p["type"] not in ("Position2D", "Position3D")]
+                row = Row(row.names + root.names, parts + inside, root.x, root.y, root.visible, root.anchor, root.space)
         yield row
         yield from rest
 
@@ -189,6 +235,20 @@ def shape(c, kind):
     elif name == "Spawner":
         ok = (c["event"] in (*EVENTS, "every") and whole(c["every"], 50, 60000)
               and whole(c["x"], -32768, 32767) and whole(c["y"], -32768, 32767))
+    elif name == "Position3D":
+        ok = all(whole(c[k], -32768, 32767) for k in "xyz") and all(whole(c[k], -360, 360) for k in ("yaw", "pitch", "roll"))
+    elif name == "Model":
+        ok = whole(c["scale"], 1, 10000) and type(c["shadow"]) is bool
+    elif name == "Box3D":
+        ok = (all(whole(c[k], 1, 32767) for k in ("width", "height", "depth")) and all(whole(c[k], -32768, 32767) for k in "xyz")
+              and type(c["solid"]) is bool and all(isinstance(c[k], str) and re.fullmatch(f"({NAME})?", c[k]) for k in ("tag", "touches")))
+    elif name == "Spin":
+        ok = all(whole(c[k], -3600, 3600) for k in ("yaw", "pitch", "roll"))
+    elif name == "Camera3D":
+        ok = type(c["turn"]) is bool and whole(c["smooth"], 0, 2000) and whole(c["horizon"], 0, 119)
+    elif name == "Light3D":
+        ok = (whole(c["yaw"], -360, 360) and whole(c["pitch"], -90, 90) and all(whole(c[k], 0, 255) for k in ("intensity", "ambient", "strength"))
+              and c["shadow"] in SHADES and whole(c["floor"], -32768, 32767))
     elif name == "Screen":
         ok = c["anchor"] in ANCHORS
     elif name == "Sprite":
@@ -247,6 +307,21 @@ def frames(root, entry):
     return fw, fh, (w // fw) * (h // fh)
 
 
+def palette(root, entries):
+    """The RGB565 colours of the game, for the 3D that is mixed with them."""
+    palettes = [a for a in entries if a["type"] == "palette"]
+    if palettes:
+        _, _, rows = arcasset.read_png(local(root, root / palettes[-1]["file"]))
+        colors = list(dict.fromkeys((r, g, b) for row in rows for r, g, b, a in row if a >= 128))
+    elif any(a["type"] == "model" for a in entries):
+        ctx = arcasset.Ctx(str(root))
+        arcasset.model_palette(ctx, entries)
+        colors = ctx.palette
+    else:
+        colors = arcasset.default_palette()
+    return [arcasset.rgb565(*c) for c in colors] or [0]
+
+
 class Assets:
     def __init__(self, root, bindings, register):
         self.root = root
@@ -255,6 +330,9 @@ class Assets:
         require(len(self.entries) == len(entries), "duplicate asset name")
         self.bindings = bindings
         self.palette = [symbol(a["name"]) for a in entries if a["type"] == "palette"]
+        if not self.palette and any(a["type"] == "model" for a in entries):
+            self.palette = ["model_palette"]
+        self.palette_colors = palette(root, entries)
         for key, name in bindings.items():
             register(key)
             require(self.entries.get(symbol(name), {}).get("type") in BOUND, f"{key}: missing asset {name}")
@@ -292,6 +370,7 @@ class Scene:
         self.source, self.routes = [], {}
         self.camera, self.view, self.width, self.height = -1, (0, 0, 0), 0, 0
         self.background, self.fade, self.particles = None, None, False
+        self.eye, self.sun, self.models, self.deep = None, None, [], False
         self.buttons = set()
 
     def target(self, ident, at):
@@ -423,6 +502,11 @@ class Scene:
                     f"{ident}: a frame the sprite does not have")
         if c := one("Script"):
             script, fields, count = self.fields(c, f"fields_{i}_{j}")
+        if row.space is not None or any(name in by for name in IN_SPACE):
+            parts["space"] = self.space(by, row, f"space_{i}_{j}")
+        if c := one("Light3D"):
+            require(self.sun is None, f"{ident}: one Light3D per scene")
+            self.sun = c
         box = full(one("Box")) if "Box" in by else dict(width=0, height=0, solid=False, through=False, tag="", touches="")
         if c := one("Tiles"):
             parts["tiles"] = self.tiles(c, x, y, anchor, f"tiles_{i}_{j}")
@@ -466,7 +550,7 @@ class Scene:
             parts["button"] = f"&button_{i}_{j}"
             self.buttons.update(("a", "up", "down", "left", "right"))
         if c := one("Exit"):
-            require(box["width"], f"{ident}: Exit needs a Box")
+            require(box["width"] or "Box3D" in by, f"{ident}: Exit needs a Box")
             target, entry = self.target(c["target"], ident), -1
             if c["entry"] is not None:
                 slots = self.slots[c["target"]]
@@ -482,6 +566,8 @@ class Scene:
         for key in ("solid", "through"):
             if box[key]:
                 parts[key] = "true"
+        if "Box3D" in by:
+            box = {**box, "tag": one("Box3D")["tag"], "touches": one("Box3D")["touches"]}
         for key in ("tag", "touches"):
             if box[key]:
                 parts[key] = text(box[key])
@@ -516,13 +602,70 @@ class Scene:
                             exit="nullptr", clip_count=0, cue_count=0, solid="false", arrives=-1, layer="nullptr", shape="nullptr",
                             bursts="nullptr", burst_count=0, through="false", tag="nullptr", touches="nullptr",
                             body="nullptr", path="nullptr", life="nullptr", counts="nullptr", conditions="nullptr", spawners="nullptr",
-                            count_count=0, condition_count=0, spawner_count=0)
+                            count_count=0, condition_count=0, spawner_count=0, space="nullptr")
             self.source.append(f"const Parts parts_{i}_{j} = {{" + ",".join(str(v) for v in {**defaults, **parts}.values()) + "};")
             table = f"&parts_{i}_{j}"
         more = f",{frame},{flag(flip)}" if frame or flip else ""
         place = 0 if anchor is None else 1 + ANCHORS.index(anchor)
         return (f'{{"{ident}",{script},{fields},{color},{mono},{table},{x},{y},{box["width"]},{box["height"]},'
                 f"{count},{place},{flag(visible)}{more}}}")
+
+    def space(self, by, row, name):
+        """An object in 3D."""
+        at = row.id
+        flat = [c for c in by if c in FLAT]
+        require(not flat, f"{at}: an object in 3D cannot have {', '.join(flat)}")
+        require(row.space is not None, f"{at}: {', '.join(c for c in by if c in IN_SPACE)} needs a Position3D")
+        self.deep = True
+        model = box = "nullptr"
+        shadow, spin = "true", (0, 0, 0)
+        if "Model" in by:
+            c = by["Model"][0]
+            model = "&" + self.game.model(self.assets(c["asset"], ("model",), at), c["scale"])
+            shadow = flag(c["shadow"])
+            if model not in self.models:
+                self.models.append(model)
+        if "Box3D" in by:
+            c = by["Box3D"][0]
+            self.source.append(f"const Box3 {name}_box = {{" + ",".join(
+                str(c[k]) for k in ("width", "height", "depth", "x", "y", "z")) + f",{flag(c['solid'])}}};")
+            box = f"&{name}_box"
+        if "Spin" in by:
+            spin = tuple(by["Spin"][0][k] for k in ("yaw", "pitch", "roll"))
+        if "Camera3D" in by:
+            require(self.eye is None, f"{at}: one Camera3D per scene")
+            c = by["Camera3D"][0]
+            self.eye = self.slot_of(row), self.slot(c, "object", at), c
+        self.source.append(f"const Space {name} = {{{{{','.join(map(str, row.space))},{{}}}},{model},{box},"
+                           f"{{{','.join(map(str, spin))}}},{shadow}}};")
+        return "&" + name
+
+    def slot_of(self, row):
+        return self.slots[self.doc["id"]][row.names[0]]
+
+    def depth(self):
+        """The 3D of the scene, or null."""
+        if not self.deep:
+            return "nullptr"
+        i, models = self.number, list(self.models)
+        models += [m for m in self.game.spawned if m not in models]
+        require(self.eye, f"{self.doc['id']}: a scene in 3D needs a Camera3D")
+        require(len(models) <= 100, f"{self.doc['id']}: at most 100 different models in a scene")
+        textures = list(dict.fromkeys(t for m in models for t in self.game.painted[m]))
+        c = self.sun or {"yaw": -30, "pitch": 45, "intensity": 192, "ambient": 64, "shadow": "none", "strength": 112, "floor": 0}
+        # The light comes from there.
+        yaw, pitch = math.radians(c["yaw"]), math.radians(c["pitch"])
+        sun = [round(1000 * v) for v in (math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))]
+        lists = []
+        for kind, key, found in (("arc::r3d::Model *const", "models", models), ("arc::r3d::Texture *const", "textures", textures)):
+            lists.append(self.array(kind, f"{key}_{i}", found) if found else "nullptr")
+        slot, follow, eye = self.eye
+        back = self.assets.palette_colors
+        clear = back[self.background[0]] if self.background and self.background[0] < len(back) else back[0]
+        self.source.append(f"const Depth depth_{i} = {{{lists[0]},{lists[1]},{len(models)},{len(textures)},{slot},{follow},"
+                           f"{eye['smooth']},{flag(eye['turn'])},{eye['horizon']},{{{{{sun[0]},{sun[1]},{sun[2]}}},{c['intensity']},{c['ambient']}}},"
+                           f"Shade3::{c['shadow'].title()},{c['strength']},{c['floor']},{clear}}};")
+        return f"&depth_{i}"
 
     def compile(self, actors):
         i = self.number
@@ -534,6 +677,8 @@ class Scene:
         fade = self.fade or dict(time=0, color=0, style="")
         more = (f",{','.join(map(str, self.background or (0, 0)))},{flag(self.particles or self.game.particles)}"
                 f",{fade['time']},{fade['color']},{flag(fade['style'] == 'blinds')},{','.join(map(str, self.view))}")
+        if self.deep:
+            more += "," + self.depth()
         return (f'{{"{self.doc["id"]}",{table},{route},{len(actors)},{len(self.routes)},'
                 f"{self.camera},{self.width},{self.height}{more}}}")
 
@@ -545,10 +690,12 @@ def number(value):
 class Game:
     """What all scenes share: the numbers of the game and the prefabs that appear while it runs."""
 
-    def __init__(self, values, prefabs, rows, scene):
+    def __init__(self, values, prefabs, rows, root, entries, scene):
+        self.root, self.entries = root, entries
         self.values, self.prefabs, self.rows, self.scene = values, prefabs, rows, scene
         self.order = {name: i for i, name in enumerate(values)}
         self.made, self.source, self.buttons, self.particles = {}, [], set(), False
+        self.spawned, self.painted, self.sized = [], {}, {}
 
     def value(self, name, at):
         require(isinstance(name, str) and name in self.order, f"{at}: unknown value {name}")
@@ -566,7 +713,23 @@ class Game:
             self.source += [*scene.source, f"const Definition {name} = {row};"]
             self.buttons |= scene.buttons
             self.particles |= scene.particles
+            self.spawned += [m for m in scene.models if m not in self.spawned]
         return "&" + self.made[ident]
+
+
+    def model(self, entry, percent):
+        """The C++ name of a model at a size. Its own size is in assets.h already."""
+        key = entry["name"], percent
+        if key not in self.sized:
+            name = entry["name"] if percent == 100 else f"{entry['name']}_at{percent}"
+            root, entries = self.root, self.entries
+            textures = {n for n, e in entries.items() if e["type"] == "texture"}
+            if percent != 100:
+                self.source += obj3d.model(local(root, root / entry["file"]), entry, name, textures, percent)
+            used = {m.get("texture") for m in entry.get("materials", {}).values()} - {None}
+            self.painted["&" + name] = sorted("&" + t for t in used)
+            self.sized[key] = name
+        return self.sized[key]
 
 
 def numbers(values):
@@ -646,7 +809,7 @@ def compile_graph(root, studio, out):
     slots = {ident: {name: j for j, row in enumerate(rows[ident]) for name in row.names} for ident in scenes}
     values = numbers(settings.get("values", {}))
     levels, tables, buttons = [], [], set()
-    game = Game(values, prefabs, rows, lambda number, doc: Scene(number, doc, rows[doc["id"]], slots, order, scripts, assets, game))
+    game = Game(values, prefabs, rows, root, assets.entries, lambda number, doc: Scene(number, doc, rows[doc["id"]], slots, order, scripts, assets, game))
     compiled = [Scene(order[ident], doc, rows[ident], slots, order, scripts, assets, game) for ident, doc in scenes.items()]
     # First everything that may appear, then the scenes: they need to know whether it has particles.
     tables = [([scene.object(j, row) for j, row in enumerate(scene.rows)], scene) for scene in compiled]
@@ -659,10 +822,20 @@ def compile_graph(root, studio, out):
         source += scene.source
         buttons |= scene.buttons
     buttons |= game.buttons
+    deep = any(scene.deep for scene in compiled)
+    if deep:
+        meta = load(root / "game.json") if (root / "game.json").exists() else {}
+        features = [f for k in ("requires", "uses") for f in meta.get(k, {}).get("features", [])]
+        require("3d" in features and meta.get("display") == ["color"],
+                'game.json: a game with 3D scenes needs "display": ["color"] and "requires": {"features": ["3d"]}')
+        source.insert(0, "#include <arclet/scene3d.h>")
     source.append("const Level levels[] = {" + ",\n".join(levels) + "};\n}")
-    source += ['extern "C" int game_main(const ArcSys *sys) {', "if (arc::openCanvas()!=0) return 1;",
+    source += ['extern "C" int game_main(const ArcSys *sys) {', # The 3D view is 160 x 120 with every colour.
+               "if (arc::openCanvas(160,120,160,120,1u<<ARC_CANVAS_INDEX8)!=0) return 1;" if deep else "if (arc::openCanvas()!=0) return 1;",
                "arc::frameRate(30);", "const bool mono=arc::monoPanel();",
                f"arc::scene::World world{{levels,{len(order)},{spare}}};"]
+    if deep:
+        source.append("world.engine3=&arc::scene::space3::engine;")
     if values:
         source += ["static const arc::scene::Value names[] = {" + ",".join(
             f"{{{text(name)},{number(spec['start'])},{flag(spec['save'])}}}" for name, spec in values.items()) + "};",

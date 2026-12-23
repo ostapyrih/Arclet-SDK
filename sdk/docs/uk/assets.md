@@ -11,9 +11,13 @@
   {"type": "font",    "name": "pixel",  "file": "pixel.bdf"},
   {"type": "sample",  "name": "boom",   "file": "boom.wav"},
   {"type": "song",    "name": "theme",  "file": "theme.song"},
-  {"type": "strings", "name": "text",   "file": "strings.json"}
+  {"type": "strings", "name": "text",   "file": "strings.json"},
+  {"type": "texture", "name": "wood",   "file": "wood.png"},
+  {"type": "model",   "name": "crate",  "file": "crate.obj", "scale": 16, "materials": {"Wood": {"texture": "wood"}}}
 ]
 ```
+
+`texture` і `model` — для [3D](3d.md#моделі-гри).
 
 ## Ресурси пакета
 

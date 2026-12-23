@@ -8,6 +8,9 @@ namespace arc::scene {
 struct World;
 struct Actor;
 struct Definition;
+struct Space;    // 3D, <arclet/scene3d.h>
+struct Depth;
+struct Space3;
 using Hook = void (*)(World &, Actor &);
 struct Behaviour {
   Hook create = nullptr;
@@ -129,6 +132,7 @@ struct Parts {
   const Condition *conditions = nullptr;
   const Spawner *spawners = nullptr;
   uint8_t count_count = 0, condition_count = 0, spawner_count = 0;
+  const Space *space = nullptr;  // the object is in 3D
 };
 enum : uint8_t { InWorld = 0, OnScreen = 1 };  // then 9 anchors, left to right, top to bottom
 struct Definition {
@@ -161,11 +165,19 @@ struct Level {
   bool blinds = false;     // strips over the whole screen instead of a curtain
   uint16_t smooth = 0;          // ms the view takes to come near its object
   uint16_t free_x = 0, free_y = 0;  // the object moves this far without the view
+  const Depth *depth = nullptr;  // the 3D of the scene
 };
 
 // ---- The running scene
 
-enum Side : uint8_t { HitLeft = 1, HitRight = 2, HitTop = 4, HitBottom = 8 };
+enum Side : uint8_t { HitLeft = 1, HitRight = 2, HitTop = 4, HitBottom = 8, HitFront = 16, HitBack = 32 };
+
+// Where an object in 3D is: X to the right, Y up, Z forward, and degrees.
+struct Place {
+  int32_t x, y, z;
+  int16_t yaw, pitch, roll;
+  int16_t part[3];  // of the turns of its Spin
+};
 
 struct Actor {
   const Definition *def;
@@ -190,6 +202,7 @@ struct Actor {
   int32_t part_x, part_y, pull;
   uint32_t age, way;
   uint8_t *cells, *art;    // a layer that changes: its tiles, and what is drawn
+  Place *place;            // of an object in 3D, else null; x and y are not used then
 
   const Field *field(const char *name, Kind kind) const {
     for (unsigned i=0; i<def->count; ++i) {
@@ -294,6 +307,16 @@ inline void stop(const ArcSong *s) {
   voices().song = nullptr;
 }
 
+// What draws and moves the objects in 3D. A game without them does not have it.
+struct Engine3 {
+  bool (*load)(World &);
+  void (*unload)(World &);
+  void (*enter)(World &, Actor &);  // a new object: puts it in its place
+  void (*step)(World &);
+  void (*draw)(World &);
+  bool (*meets)(const World &, const Actor &, const Actor &);  // their Box3D touch
+};
+
 struct World {
   const Level *levels;
   uint16_t count, spare;
@@ -328,6 +351,8 @@ struct World {
   int *numbers = nullptr;
   uint16_t named = 0;
   uint32_t kept = 0;                  // the saved numbers, to write only new ones
+  const Engine3 *engine3 = nullptr;
+  Space3 *space = nullptr;            // the 3D of this scene
 
   // ---- Numbers of the game
 
@@ -437,6 +462,7 @@ struct World {
     for (unsigned j=level->count; j<capacity; ++j) {
       if (actors[j].def) continue;
       actors[j] = fresh(what, x, y);
+      if (space) engine3->enter(*this, actors[j]);
       return actors+j;
     }
     return nullptr;
@@ -669,12 +695,16 @@ struct World {
   // A little more than the screen, so that what appears beside it can come in.
   bool seen(const Actor &a) const {
     constexpr int kNear = 32;
-    return a.x < view_x + arc::width() + kNear && a.x + a.width > view_x - kNear &&
-           a.y < view_y + arc::height() + kNear && a.y + a.height > view_y - kNear;
+    return a.place || (a.x < view_x + arc::width() + kNear && a.x + a.width > view_x - kNear &&
+                       a.y < view_y + arc::height() + kNear && a.y + a.height > view_y - kNear);
   }
   void bear(const Actor &a, const Spawner &s) {
     const int x = a.flip ? a.width - s.x - s.what->width : s.x;
     if (Actor *b = spawn(s.what, a.x + x, a.y + s.y)) {
+      if (a.place && b->place) {
+        *b->place = *a.place;
+        b->place->x += s.x; b->place->y += s.y;
+      }
       if (a.flip) { b->vx = -b->vx; b->flip = !b->flip; }
     }
   }
@@ -968,6 +998,7 @@ struct World {
     }
     if (particles) sys().memory->free(particles);
     particles = nullptr;
+    if (space) engine3->unload(*this);
     if (actors) sys().memory->free(actors);
     actors = nullptr;
     level = nullptr;
@@ -1033,12 +1064,14 @@ struct World {
       if (d.anchor != InWorld) anchor(d.anchor, x, y);
       actors[i] = fresh(&d, x, y);
     }
+    if (level->depth && engine3 && !engine3->load(*this)) return false;
     if (entry >= 0 && entry < level->count && level->objects[entry].parts) {
       const int who = level->objects[entry].parts->arrives;
       if (who >= 0) {
         Actor &a = actors[who];
         a.x = a.last_x = actors[entry].x;
         a.y = a.last_y = actors[entry].y;
+        if (a.place && actors[entry].place) *a.place = *actors[entry].place;
         a.state = transfer;
       }
     }
@@ -1058,7 +1091,9 @@ struct World {
     const Exit &e = *a.def->parts->exit;
     const Actor *who = at(e.who);
     if (!who || (e.button && !(pressed & e.button))) return;
-    if (a.x < who->x + who->width && who->x < a.x + a.width && a.y < who->y + who->height && who->y < a.y + a.height)
+    if (a.place) {
+      if (space && engine3->meets(*this, a, *who)) enter(e.target, e.entry, who->state);
+    } else if (a.x < who->x + who->width && who->x < a.x + a.width && a.y < who->y + who->height && who->y < a.y + a.height)
       enter(e.target, e.entry, who->state);
   }
   // Calls put(x, y) for every place on the screen where the object shows.
@@ -1130,7 +1165,9 @@ struct World {
   void picture() {
     clear(mono ? level->background_mono : level->background);
     int order = INT16_MIN;
+    bool deep = space;  // 3D is drawn over what has a lower order than 0
     for (bool more = true; more; ) {
+      if (deep && order >= 0) { arc::camera(0, 0); engine3->draw(*this); deep = false; }
       int next = INT16_MAX + 1;
       auto now = [&](int its) {
         if (its > order && its < next) next = its;
@@ -1138,7 +1175,7 @@ struct World {
       };
       for (unsigned i=0; i<capacity; ++i) {
         Actor &a = actors[i];
-        if (!a.alive() || !a.visible) continue;
+        if (!a.alive() || !a.visible || a.place) continue;
         if (now(a.def->parts && a.def->parts->layer ? a.def->parts->layer->order : 0)) paint(a);
       }
       for (unsigned i=0; particles && i<kParticles; ++i) {
@@ -1150,6 +1187,7 @@ struct World {
       order = next;
     }
     arc::camera(0, 0);
+    if (deep) engine3->draw(*this);
     if (level->fade) shutter(pending >= 0 ? closing : opening);
   }
   // Covers `ms` of level->fade: all of the screen at the end.
@@ -1199,6 +1237,7 @@ struct World {
         if (a.alive() && b.alive()) meet(b, a);
       }
     }
+    if (space) engine3->step(*this);
     for (unsigned i=0; i<level->count; ++i)
       if (actors[i].alive() && actors[i].def->parts && actors[i].def->parts->exit) leaveBy(actors[i], pressed);
     look();
