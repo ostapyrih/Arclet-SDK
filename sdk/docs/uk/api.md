@@ -180,7 +180,7 @@ Arclet Cloud передає архіви частинами, включно з �
 
 ## Публікація в магазині
 
-Створи проєкт у [Developer Console](https://arclet.ostapyrih.com/developer/) із тим самим ID, що в `game.json`.
+Створи проєкт у [Developer Console](https://arcletos.com/developer/) із тим самим ID, що в `game.json`.
 Запусти `arclet login`, потім `arclet upload games/my-game`. Arclet збере сорси для кожної консолі.
 Для мережевої гри перебудуй пакет поточним SDK. Політика `sessions` входить до хешу збірки.
 
