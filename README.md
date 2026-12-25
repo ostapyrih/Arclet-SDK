@@ -6,13 +6,13 @@ ABI headers, assets, runtime, native compiler driver and packager, including
 [3D driver](sdk/drivers/soft3d/README.md).
 No OS checkout, desktop window, account or network connection is needed to build.
 
-**[Quickstart](https://ostapyrih.github.io/Arclet-Docs/start/) · [SDK guide](https://ostapyrih.github.io/Arclet-Docs/sdk/) · [API reference](https://ostapyrih.github.io/Arclet-Docs/sdk-reference/)** · [Українською](https://ostapyrih.github.io/Arclet-Docs/uk/sdk/)
+**[Quickstart](https://docs.arcletos.com/start/) · [SDK guide](https://docs.arcletos.com/sdk/) · [API reference](https://docs.arcletos.com/sdk-reference/)** · [Українською](https://docs.arcletos.com/uk/sdk/)
 
 Tools: [CLI](https://github.com/ostapyrih/Arclet-CLI) · [Studio Core](https://github.com/ostapyrih/Arclet-Studio)
 
 ## Install from source
 
-To install released packages instead, follow the [installation guide](https://ostapyrih.github.io/Arclet-Docs/cli-install/).
+To install released packages instead, follow the [installation guide](https://docs.arcletos.com/cli-install/).
 
 Use Python 3.10+ on Linux or macOS. These source repositories can be cloned anonymously over HTTPS. From their common parent directory:
 
@@ -35,7 +35,7 @@ and their G++ counterparts are required. The driver uses
 set `ARCLET_TOOLCHAIN` to the absolute path of the directory containing both
 compilers. WASM projects also require clang++ with wasm32; Arduboy uses patch.
 
-The payload version is in [sdk.json](sdk.json). The [Game UI guide](https://ostapyrih.github.io/Arclet-Docs/ui/)
+The payload version is in [sdk.json](sdk.json). The [Game UI guide](https://docs.arcletos.com/ui/)
 covers the opt-in widgets and image conversion.
 
 ## Source packages
@@ -117,12 +117,12 @@ contacting GitHub:
 python -m arclet_sdk.release . --out dist
 ```
 
-See the [offline installation guide](https://ostapyrih.github.io/Arclet-Docs/cli-install/#install-offline).
+See the [offline installation guide](https://docs.arcletos.com/cli-install/#install-offline).
 
 ## Published versions
 
 Tool releases use a tag matching the wheel version. See the
-[latest release](https://github.com/ostapyrih/Arclet-SDK/releases/latest) and the [version matrix](https://ostapyrih.github.io/Arclet-Docs/versions/).
+[latest release](https://github.com/ostapyrih/Arclet-SDK/releases/latest) and the [version matrix](https://docs.arcletos.com/versions/).
 Each GitHub Release has `release.json` (version, source commit, compatibility
 and asset digests) and `SHA256SUMS` (SHA-256 checksums including the manifest).
 When upgrading a fixed dependency, use a new tag rather than replacing an
