@@ -180,7 +180,7 @@ network is off and content is kept next to the saves.
 
 ## Publishing in the Store
 
-Create a [Developer Console](https://arclet.ostapyrih.com/developer/) project matching the ID in `game.json`.
+Create a [Developer Console](https://developer.arcletos.com/) project matching the ID in `game.json`.
 Run `arclet login` and `arclet upload games/my-game`. Arclet builds the sources for every console.
 
 Use Test build to send a package to your own console; it must fit in the free storage. Compare the first 12 SHA-512 characters and confirm within 30 minutes. This is a one-time offline run with temporary saves. Native code can access device memory, so only run trusted builds. For online tests create a project on a separate Development installation. Pass its URL with `--network` for login, upload and online, and register the version in the Development console.
@@ -330,7 +330,7 @@ Use one `arc::Services` from `<arclet/services.h>`. Requests return true when
 queued. Call `poll()` each frame until nonzero. Read result only on 200.
 409 means conflict or unavailable; a negative status means local failure. Use up
 to 24 ASCII letters, digits, underscores or hyphens in tags. Sessions do not
-persist state; use [Cloud Database](https://ostapyrih.github.io/Arclet-Docs/cloud-database/).
+persist state; use [Cloud Database](https://docs.arcletos.com/cloud-database/).
 
 - Use create(options), find(tag,mode,cursor), join(code), invite(code,nick),
   start(code), resume(code) and leave(code). Codes are 12 characters.

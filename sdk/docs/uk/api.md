@@ -180,7 +180,7 @@ Arclet Cloud передає архіви частинами, включно з �
 
 ## Публікація в магазині
 
-Створи проєкт у [Developer Console](https://arclet.ostapyrih.com/developer/) із тим самим ID, що в `game.json`.
+Створи проєкт у [Developer Console](https://developer.arcletos.com/) із тим самим ID, що в `game.json`.
 Запусти `arclet login`, потім `arclet upload games/my-game`. Arclet збере сорси для кожної консолі.
 Для мережевої гри перебудуй пакет поточним SDK. Політика `sessions` входить до хешу збірки.
 
@@ -336,7 +336,7 @@ Network читає політику з підписаного каталогу �
 true, коли прийнятий ОС. Викликай `poll()` щокадру до відповіді (0 очікування,
 200 успіх, 409 конфлікт або недоступність, від’ємне значення означає локальну
 помилку). Читай `result` лише після успіху. Сесії не зберігають стан після
-завершення; для постійних даних гри використовуй [Cloud Database](https://ostapyrih.github.io/Arclet-Docs/uk/cloud-database/).
+завершення; для постійних даних гри використовуй [Cloud Database](https://docs.arcletos.com/uk/cloud-database/).
 
 - `create(options)`, `find(tag, mode, cursor)`, `join(code)`, `invite(code,nick)`,
   `start(code)`, `resume(code)`, `leave(code)`. Код має 12 символів. Тег має

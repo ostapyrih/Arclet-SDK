@@ -1,5 +1,5 @@
 {
-  "sdk": "0.2.10",
+  "sdk": "0.2.11",
   "id": "firefly-hollow",
   "name": {"en": "Firefly Hollow", "uk": "Долина світлячків"},
   "type": "native",
