@@ -46,9 +46,63 @@ const ArcSys &api() {
 }
 Input edge(uint32_t k) { return {k,k,0}; }
 Input repeat(uint32_t k) { return {k,0,k}; }
+Input touch(int x,int y) { return {0,0,0,{int16_t(x),int16_t(y),1,1,0,0}}; }
+Input hold(int x,int y) { return {0,0,0,{int16_t(x),int16_t(y),1,0,0,0}}; }
+Input lift(int x,int y) { return {0,0,0,{int16_t(x),int16_t(y),0,0,1,0}}; }
+
+void checkTouch() {
+  constexpr Entry rows[]={{"A"},{"Locked",false},{"B"},{"C"},{"D",false},{"E"}};
+  constexpr Rect r{10,20,100,30};  // three rows of ten
+  ListState list;
+  auto e=list.update(rows,6,r,10,touch(20,45));
+  assert(e.action==Action::Focus && e.index==2);
+  e=list.update(rows,6,r,10,lift(21,44));
+  assert(e.action==Action::Activate && e.index==2);
+  assert(list.update(rows,6,r,10,{}).action==Action::None);
+  list.update(rows,6,r,10,touch(20,35));  // a disabled row
+  assert(list.update(rows,6,r,10,lift(20,35)).action==Action::None && list.focus==2);
+  // A drag scrolls by what the finger went, keeps the focus in sight and activates nothing.
+  list.update(rows,6,r,10,touch(20,45));
+  e=list.update(rows,6,r,10,hold(20,15));
+  assert(list.top==3 && e.action==Action::Focus && e.index==3);
+  assert(list.update(rows,6,r,10,lift(20,15)).action==Action::None);
+  assert(list.update(rows,6,r,10,edge(ARC_BTN_B)).action==Action::Cancel);
+  // A finger that came from elsewhere, or left the list, is no tap.
+  list.update(rows,6,r,10,touch(20,5));
+  assert(list.update(rows,6,r,10,lift(20,25)).action==Action::None);
+  list.update(rows,6,r,10,touch(20,25));
+  assert(list.update(rows,6,r,10,lift(200,25)).action==Action::None);
+  constexpr Entry disabled[]={{"No",false}};
+  ListState none;
+  none.update(disabled,1,r,10,touch(20,25));
+  assert(none.update(disabled,1,r,10,lift(20,25)).action==Action::None);
+
+  InputGate gate;  // the finger that opened a screen does not press what is on it
+  gate.enter(hold(1,1));
+  assert(!gate.update(hold(1,1)).touch.down && !gate.update(lift(1,1)).touch.released);
+  assert(gate.update(touch(1,1)).touch.pressed && gate.update(lift(1,1)).touch.released);
+  gate.enter(lift(1,1));
+  assert(gate.update(touch(1,1)).touch.pressed);
+
+  Confirm modal;
+  assert(modal.update(touch(100,25),r)==Action::None && modal.yes);
+  assert(modal.update(lift(100,25),r)==Action::Activate);
+  assert(modal.update(lift(20,25),r)==Action::Cancel && !modal.yes);
+  assert(modal.update(edge(ARC_BTN_RIGHT),r)==Action::None && modal.yes);
+  Toggle toggle;
+  assert(!toggle.update(touch(20,25),r) && toggle.update(lift(20,25),r) && toggle.value);
+  assert(!toggle.update(lift(20,25),r,false) && toggle.value);
+  Steps steps{0,5};
+  assert(steps.update(touch(109,25),r) && steps.value==5);
+  assert(steps.update(hold(10,25),r) && steps.value==0);
+  assert(!steps.update(hold(9,25),r));
+  assert(lift(20,25).softkeys(r).press(ARC_BTN_A) && lift(100,25).softkeys(r).press(ARC_BTN_B));
+  assert(!lift(20,25).softkeys(r).touch.released && !touch(20,25).softkeys(r).edge);
+}
 } // namespace
 
 int main() {
+  checkTouch();
   constexpr Entry rows[]={{"A"},{"Locked",false},{"B"},{"C"},{"D",false},{"E"}};
   ListState list;
   list.sync(rows,6,2);

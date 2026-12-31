@@ -63,6 +63,33 @@ each time you reopen it. Widgets do not intercept HOME, start a second loop or
 wait for a frame. Optional helpers: Toggle, Steps (integer steps), meter
 (progress or health), icons, clipped text and softkeys.
 
+## Touch
+
+On a console with a touch panel `Input::read` also has the finger, in canvas pixels
+(`input.touch`); without one it stays zero, so one code path serves both. Give a widget the
+rectangle that it is drawn in, and it works by finger as well:
+
+```cpp
+const arc::game_ui::Rect area{16,11,96,30};
+const auto input = gate.update(arc::game_ui::Input::read(arc::sys())).softkeys({16,43,96,8});
+const auto event = menu.update(items,3,area,10,input);   // later: menu.draw(ui,area,items,3,10)
+```
+
+| Call | By finger |
+|---|---|
+| `ListState::update(rows, count, area, row_h, input)` | a touch focuses a row, a tap activates it, a drag scrolls |
+| `Confirm::update(input, area)` | a tap answers |
+| `Toggle::update(input, area)` | a tap turns it |
+| `Steps::update(input, area)` | the slider follows the finger |
+| `Input::softkeys(area)` | a tap on the left or the right half is A or B |
+| `Input::on(area)`, `Input::tap(area)` | for what the game draws itself |
+
+A tap counts when the finger is lifted. `InputGate` also holds back the finger that opened a
+screen until it is lifted. Make rows and buttons at least 14 canvas pixels high on Color
+where you can: that is about 6 mm on a 3.2" display. Every screen must stay usable with
+buttons, because most consoles have no touch panel; `"uses": {"pointer": true}` in
+`game.json` says that the game has touch controls.
+
 ## Images
 
 An assets.json entry builds two indexed sprites with their final **logical**

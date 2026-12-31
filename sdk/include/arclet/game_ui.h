@@ -8,6 +8,9 @@ namespace arc::game_ui {
 struct Rect { int x = 0, y = 0, w = 0, h = 0; };
 constexpr int min(int a, int b) { return a < b ? a : b; }
 constexpr int max(int a, int b) { return a > b ? a : b; }
+constexpr bool contains(Rect r, int x, int y) {
+  return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h;
+}
 constexpr Rect intersect(Rect a, Rect b) {
   if (a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0) return {};
   const int x = max(a.x,b.x), y = max(a.y,b.y);
@@ -156,24 +159,40 @@ class Painter {
 
 struct Input {
   uint32_t down = 0, edge = 0, repeated = 0;
+  ArcPointer touch{};  // a finger on the touch panel; all zero without one
   static Input read(const ArcSys &s) {
-    return {s.input->held(),s.input->pressed(),s.input->repeat()};
+    Input in{s.input->held(),s.input->pressed(),s.input->repeat()};
+    s.input->pointer(&in.touch);
+    return in;
   }
   bool press(uint32_t mask) const { return (edge & mask) != 0; }
   int axis(uint32_t neg, uint32_t pos) const {
     const uint32_t motion = edge | repeated;
     return int(bool(motion & pos)) - int(bool(motion & neg));
   }
+  // The finger is on r, or was lifted there in this frame (tap).
+  bool on(Rect r) const { return (touch.down || touch.released) && contains(r,touch.x,touch.y); }
+  bool tap(Rect r) const { return touch.released && contains(r,touch.x,touch.y); }
+  // The same input with a tap on either half of Painter::softkeys as its button.
+  Input softkeys(Rect r, uint32_t left = ARC_BTN_A, uint32_t right = ARC_BTN_B) const {
+    Input in=*this;
+    if (tap(r)) { in.edge|=touch.x < r.x+r.w/2 ? left : right; in.touch={}; }
+    return in;
+  }
 };
 
 // Call enter() when switching screens to suppress the held opening button
-// (including repeats) up to release. This does not consume or intercept HOME.
+// (including repeats) and the finger up to release. This does not consume or intercept HOME.
 struct InputGate {
   uint32_t blocked = 0;
-  void enter(Input current) { blocked = current.down | current.edge; }
+  bool finger = false;
+  void enter(Input current) { blocked = current.down | current.edge; finger = current.touch.down; }
   Input update(Input in) {
     blocked &= in.down | in.edge;
-    return {in.down & ~blocked,in.edge & ~blocked,in.repeated & ~blocked};
+    if (in.touch.pressed) finger = false;
+    const ArcPointer touch = finger ? ArcPointer{} : in.touch;
+    finger = finger && in.touch.down;
+    return {in.down & ~blocked,in.edge & ~blocked,in.repeated & ~blocked,touch};
   }
 };
 
@@ -183,6 +202,9 @@ struct Event { Action action = Action::None; int index = -1; };
 
 struct ListState {
   int focus = -1, top = 0;
+  // The finger on the list: where the drag has got to, and whether it is one.
+  int from = 0;
+  bool held = false, dragged = false;
 
   void sync(const Entry *rows, int count, int visible) {
     if (!rows || count <= 0) { focus=-1; top=0; return; }
@@ -212,6 +234,42 @@ struct ListState {
     return {};
   }
 
+  // The same for a list drawn in r: a finger focuses a row, a tap activates it, a drag
+  // scrolls. Take the rectangle and the row height that draw() gets.
+  Event update(const Entry *rows, int count, Rect r, int row_h, Input in) {
+    const int visible=row_h > 0 ? max(1,r.h/row_h) : 1;
+    const Event e=update(rows,count,visible,in);
+    const ArcPointer &t=in.touch;
+    if (t.pressed) { held=contains(r,t.x,t.y); dragged=false; from=t.y; }
+    if (!held || row_h <= 0 || focus < 0 || e.action == Action::Activate || e.action == Action::Cancel) {
+      held=held && t.down;
+      return e;
+    }
+    held=t.down;
+    const int was=focus, slop=max(4,row_h/2);
+    if (t.y-from > slop || from-t.y > slop) dragged=true;
+    if (dragged) {
+      const int steps=(from-t.y)/row_h, last=max(0,count-visible);
+      from-=steps*row_h;
+      top=max(0,min(last,top+steps));
+      // The focus stays in sight, on the nearest row that takes it.
+      const int near=max(top,min(top+visible-1,focus));
+      for (int d=0;d<visible;d++) {
+        const int a=near-d, b=near+d;
+        if (a >= top && a < count && rows[a].enabled) { focus=a; break; }
+        if (b < min(count,top+visible) && rows[b].enabled) { focus=b; break; }
+      }
+      sync(rows,count,visible);
+    } else {
+      const int i=t.y >= r.y ? top+(t.y-r.y)/row_h : -1;
+      if (contains(r,t.x,t.y) && i < min(count,top+visible) && rows[i].enabled) {
+        focus=i;
+        if (t.released) return {Action::Activate,focus};
+      }
+    }
+    return focus != was ? Event{Action::Focus,focus} : e;
+  }
+
   void draw(const Painter &ui, Rect r, const Entry *rows, int count, int row_h) const {
     if (!rows || row_h <= 0 || r.w <= 0 || r.h < row_h || count <= 0) return;
     const int first=max(0,min(top,count-1));
@@ -236,6 +294,12 @@ struct Toggle {
     value=!value;
     return true;
   }
+  // Drawn in r by Painter::toggle: a tap there turns it, wherever the focus is.
+  bool update(Input in, Rect r, bool enabled = true) {
+    if (!in.tap(r)) return false;
+    if (enabled) value=!value;
+    return enabled;
+  }
 };
 struct Steps {
   uint16_t value = 0, maximum = 0;
@@ -243,6 +307,13 @@ struct Steps {
     if (!enabled || in.press(ARC_BTN_B)) return false;
     const int old=min(value,maximum);
     value=uint16_t(max(0,min(maximum,old+in.axis(ARC_BTN_LEFT,ARC_BTN_RIGHT))));
+    return old!=value;
+  }
+  // Drawn in r by Painter::slider: it follows the finger.
+  bool update(Input in, Rect r, bool enabled = true) {
+    if (!enabled || r.w < 2 || !in.on(r)) return false;
+    const int old=min(value,maximum);
+    value=uint16_t((uint32_t(in.touch.x-r.x)*maximum+uint32_t(r.w-1)/2)/uint32_t(r.w-1));
     return old!=value;
   }
 };
@@ -256,6 +327,12 @@ struct Confirm {
     const int d=in.axis(ARC_BTN_LEFT,ARC_BTN_RIGHT);
     if (d) yes=d>0;
     return Action::None;
+  }
+  // The same for buttons drawn in r: a finger chooses, a tap answers.
+  Action update(Input in, Rect r) {
+    if (!in.on(r)) return update(in);
+    yes=in.touch.x >= r.x+max(0,(r.w-2)/2)+1;
+    return !in.touch.released ? Action::None : yes ? Action::Activate : Action::Cancel;
   }
   void draw(const Painter &ui, Rect r, const char *no = "Cancel", const char *ok = "Confirm") const {
     const int w=max(0,(r.w-2)/2);

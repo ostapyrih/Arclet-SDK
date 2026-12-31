@@ -35,6 +35,7 @@ The snapshot is updated by `next_frame()` or `update()`. `info(&out)` describes 
 | `buttons_pressed()` / `buttons_released()` | changed this frame |
 | `button_frames(btn)` | frames held, 0 = up |
 | `set_repeat(delay_ms, rate_ms)` / `buttons_repeat()` | auto-repeat for menus |
+| `pointer(&out)` | the finger on a touch panel, in canvas pixels: `x`, `y`, `down`, and `pressed` / `released` for this frame. All zero without a touch panel |
 | `stick(axis)` | 0 lx, 1 ly, 2 rx, 3 ry: −32767..32767, y negative = up (0 without a stick). The board's own sticks, else a connected Bluetooth gamepad's |
 
 ## Display (`display`)

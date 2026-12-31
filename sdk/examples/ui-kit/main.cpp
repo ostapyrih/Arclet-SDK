@@ -33,18 +33,35 @@ struct Game {
     gate.enter(raw);
   }
 
+  // Where a widget is, for drawing it and for a finger on it.
+  struct Layout {
+    bool small;
+    int w=arc::width(), h=arc::height(), title=small ? 9 : 16;
+    int row=small ? 10 : 20, bag_row=small ? 12 : 14;
+    Rect foot() const { return {3,h-9,w-6,8}; }
+    Rect pause() const { return {7,title+6,w-14,small ? 36 : 72}; }
+    Rect settings() const { return {6,title+7,small ? 62 : 82,row*3}; }
+    Rect sound() const { return {small ? 78 : 103,title+7,small ? 39 : 41,row}; }
+    Rect glow() const { return {small ? 78 : 103,title+7+row+2,small ? 39 : 41,row-4}; }
+    Rect bag() const { return {6,title+7,small ? w-12 : 88,bag_row*(small ? 3 : 5)}; }
+    Rect confirm() const { return {7,small ? 33 : 54,w-14,small ? 13 : 22}; }
+  };
+
   void update(Input raw, bool small) {
-    Input in=gate.update(raw);
+    const Layout at{small};
+    Input in=gate.update(raw).softkeys(at.foot());
     auto leave=[&](Screen target) { go(target,raw); };
     auto beep=[&] { if (sound.value) arc::note(0,ARC_WAVE_SQUARE,520,4,35); };
     switch (screen) {
       case Screen::Flight:
-        x=max(9,min(arc::width()-12,x+3*in.axis(ARC_BTN_LEFT,ARC_BTN_RIGHT)));
+        x+=3*in.axis(ARC_BTN_LEFT,ARC_BTN_RIGHT);
+        if (in.touch.down && in.touch.y<at.foot().y) x+=max(-3,min(3,in.touch.x-x));  // it flies to the finger
+        x=max(9,min(arc::width()-12,x));
         if (in.press(ARC_BTN_B)) leave(Screen::Pause);
         else if (in.press(ARC_BTN_A)) { score+=10; beep(); leave(Screen::Talk); }
         break;
       case Screen::Pause: {
-        const Event e=pause.update(pause_menu,4,4,in);
+        const Event e=pause.update(pause_menu,4,at.pause(),small ? 9 : 18,in);
         if (e.action==Action::Cancel) leave(Screen::Flight);
         if (e.action==Action::Activate) {
           beep();
@@ -55,14 +72,16 @@ struct Game {
         break;
       }
       case Screen::Settings: {
-        const Event e=settings.update(settings_menu,3,3,in);
+        const Event e=settings.update(settings_menu,3,at.settings(),at.row,in);
         if (e.action==Action::Cancel) leave(Screen::Pause);
-        else if (e.action==Action::Activate && e.index==0) { if (sound.update(in)) beep(); }
+        else if (e.action==Action::Activate && e.index==0) { sound.value=!sound.value; beep(); }
+        else if (sound.update(in,at.sound())) beep();
+        else if (in.on(at.glow())) { settings.focus=1; glow.update(in,at.glow()); }
         else if (e.action!=Action::Focus && settings.focus==1) glow.update(in);
         break;
       }
       case Screen::Bag: {
-        auto e=bag.update(bag_menu,7,small ? 3 : 5,in);
+        auto e=bag.update(bag_menu,7,at.bag(),at.bag_row,in);
         if (e.action==Action::Cancel) leave(Screen::Pause);
         else if (e.action==Action::Activate) {
           if (small) leave(Screen::Item);
@@ -79,7 +98,7 @@ struct Game {
         if (in.press(ARC_BTN_B) || in.press(ARC_BTN_A)) leave(Screen::Flight);
         break;
       case Screen::Confirm: {
-        const auto action=confirm.update(in);
+        const auto action=confirm.update(in,at.confirm());
         if (action==Action::Cancel) leave(Screen::Pause);
         else if (action==Action::Activate) {
           score=0; health=100; equipped=-1; flash=true; leave(Screen::Flight);
@@ -105,8 +124,9 @@ struct Game {
     const bool small=u.mono();
     const int w=u.screen().w, h=u.screen().h;
     const auto &t=u.theme();
-    const int title=small ? 9 : 16;
-    const Rect foot{3,h-9,w-6,8};
+    const Layout at{small};
+    const int title=at.title;
+    const Rect foot=at.foot();
     u.fill(u.screen(),0);
     u.panel({2,2,w-4,h-4});
     const auto title_bar=[&](const char *text) {
@@ -133,20 +153,18 @@ struct Game {
       u.softkeys(foot,"A Talk","B Pause");
     } else if (screen==Screen::Pause) {
       title_bar("PAUSED");
-      pause.draw(u,{7,title+6,w-14,small ? 36 : 72},pause_menu,4,small ? 9 : 18);
+      pause.draw(u,at.pause(),pause_menu,4,small ? 9 : 18);
       u.softkeys(foot,"A Open","B Back");
     } else if (screen==Screen::Settings) {
       title_bar("SETTINGS");
-      const int y=title+7, row=small ? 10 : 20;
-      settings.draw(u,{6,y,small ? 62 : 82,row*3},settings_menu,3,row);
-      u.toggle({small ? 78 : 103,y,small ? 39 : 41,row},sound.value,settings.focus==0);
-      u.slider({small ? 78 : 103,y+row+2,small ? 39 : 41,row-4},glow.value,glow.maximum,settings.focus==1);
+      settings.draw(u,at.settings(),settings_menu,3,at.row);
+      u.toggle(at.sound(),sound.value,settings.focus==0);
+      u.slider(at.glow(),glow.value,glow.maximum,settings.focus==1);
       u.softkeys(foot,settings.focus==1 ? "L/R Adjust" : "A Toggle","B Back");
     } else if (screen==Screen::Bag) {
       title_bar("INVENTORY");
-      const int y=title+7, row=small ? 12 : 14;
-      bag.draw(u,{6,y,small ? w-12 : 88,row*(small ? 3 : 5)},bag_menu,7,row);
-      if (!small) detail(u,{97,y,w-104,70},true);
+      bag.draw(u,at.bag(),bag_menu,7,at.bag_row);
+      if (!small) detail(u,{97,at.bag().y,w-104,70},true);
       u.softkeys(foot,small ? "A Details" : "A Equip","B Back");
     } else if (screen==Screen::Item) {
       title_bar("ITEM DETAILS");
@@ -166,7 +184,7 @@ struct Game {
     } else {
       title_bar("RESTART RUN?");
       u.label({8,title+8,w-16,11},"Score and cargo reset.");
-      confirm.draw(u,{7,small ? 33 : 54,w-14,small ? 13 : 22},"Cancel","Restart");
+      confirm.draw(u,at.confirm(),"Cancel","Restart");
       u.softkeys(foot,"A Choose","B Cancel");
     }
   }
